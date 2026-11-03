@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sessionReport } from '@/coach/context';
 import { CardioCard, StrengthCard } from '@/components/entry-cards';
 import { MuscleMap } from '@/components/muscle-map';
+import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Field, SectionHeader, Stat, confirm } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -20,6 +21,7 @@ export default function SessionDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const background = useScreenBackground();
   const session = useGym((s) => s.sessions.find((x) => x.id === id));
   const sessions = useGym((s) => s.sessions);
   const prefs = useGym((s) => s.prefs);
@@ -58,7 +60,7 @@ export default function SessionDetail() {
     <>
       <Stack.Screen options={{ title: session.title }} />
       <ScrollView
-        style={{ backgroundColor: theme.background }}
+        style={background}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + BottomTabInset + Spacing.four }]}>

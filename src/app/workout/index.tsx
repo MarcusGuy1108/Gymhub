@@ -8,6 +8,7 @@ import { AddSetRow, AreaBadge, CardioCard, StrengthCard } from '@/components/ent
 import { MuscleMap } from '@/components/muscle-map';
 import { CardioPicker, ExercisePicker } from '@/components/pickers';
 import { RestTimer } from '@/components/rest-timer';
+import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Icon, SectionHeader, Stat, confirm } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -22,14 +23,14 @@ import { useActiveSession, useGym } from '@/store/gym';
 const QUICK_STARTS = ['Push day', 'Pull day', 'Leg day', 'Upper body', 'Cardio'];
 
 export default function WorkoutScreen() {
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const background = useScreenBackground();
   const session = useActiveSession();
   const lastDone = useGym((s) => s.sessions.find((x) => x.endedAt != null));
 
   return (
     <ScrollView
-        style={{ backgroundColor: theme.background }}
+        style={background}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + BottomTabInset + Spacing.four }]}>

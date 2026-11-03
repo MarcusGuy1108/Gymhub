@@ -3,10 +3,10 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Segmented } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { CARDIO_LABELS } from '@/lib/exercises';
 import { formatDate, formatDistance, formatDuration, formatNumber, formatSet, formatTime, formatVolume } from '@/lib/format';
 import { allExercises, e1rm, sessionDurationMin, summarizeSession } from '@/lib/stats';
@@ -14,14 +14,14 @@ import type { Session } from '@/lib/types';
 import { useGym } from '@/store/gym';
 
 export default function HistoryScreen() {
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const background = useScreenBackground();
   const sessions = useGym((s) => s.sessions);
   const [tab, setTab] = useState<'sessions' | 'exercises'>('sessions');
 
   return (
     <ScrollView
-      style={{ backgroundColor: theme.background }}
+      style={background}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + BottomTabInset + Spacing.four }]}>
       <Segmented

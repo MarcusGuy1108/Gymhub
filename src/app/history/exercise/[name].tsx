@@ -3,11 +3,11 @@ import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
 import { TrendChart, type TrendPoint } from '@/components/trend-chart';
 import { Card, SectionHeader, Stat } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { formatDate, formatNumber, formatSet } from '@/lib/format';
 import { e1rm, exerciseHistory, topSet } from '@/lib/stats';
 import type { WeightUnit } from '@/lib/types';
@@ -16,8 +16,8 @@ import { useGym } from '@/store/gym';
 
 export default function ExerciseDetail() {
   const { name } = useLocalSearchParams<{ name: string }>();
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const background = useScreenBackground();
   const sessions = useGym((s) => s.sessions);
   const unit: WeightUnit = useGym((s) => s.prefs.weightUnit);
   const history = useMemo(() => exerciseHistory(sessions, name ?? ''), [sessions, name]);
@@ -47,7 +47,7 @@ export default function ExerciseDetail() {
     <>
       <Stack.Screen options={{ title: name ?? 'Exercise' }} />
       <ScrollView
-        style={{ backgroundColor: theme.background }}
+        style={background}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + BottomTabInset + Spacing.four }]}>
         {history.length === 0 ? (

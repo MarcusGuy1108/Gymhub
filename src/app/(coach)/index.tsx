@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatBubble, TypingBubble } from '@/components/chat-bubble';
 import { LiveBanner } from '@/components/live-banner';
+import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Chip, Icon } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
@@ -57,6 +58,7 @@ function useQuickReplies(): { label: string; message: string }[] {
 export default function CoachScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const background = useScreenBackground();
   const chat = useGym((s) => s.chat);
   const model = useGym((s) => s.model);
   const newConversation = useGym((s) => s.newConversation);
@@ -91,7 +93,7 @@ export default function CoachScreen() {
   const bottomPad = keyboard ? Spacing.two : insets.bottom + BottomTabInset + Spacing.two;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.flex, { backgroundColor: theme.background }]}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.flex, background]}>
       <View style={[styles.header, { paddingTop: insets.top + Spacing.two }]}>
         <View style={styles.flex}>
           <ThemedText type="title">Coach</ThemedText>

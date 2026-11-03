@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Field, SectionHeader, Segmented, confirm } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -15,6 +16,7 @@ import { getApiKey, setApiKey } from '@/store/secure';
 export default function SettingsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const background = useScreenBackground();
   const prefs = useGym((s) => s.prefs);
   const setPrefs = useGym((s) => s.setPrefs);
   const model = useGym((s) => s.model);
@@ -46,6 +48,8 @@ export default function SettingsScreen() {
 
   const restSeconds = useGym((s) => s.restSeconds);
   const setRestSeconds = useGym((s) => s.setRestSeconds);
+  const backgroundStyle = useGym((s) => s.background);
+  const setBackground = useGym((s) => s.setBackground);
   const [dataMsg, setDataMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const runData = (job: () => Promise<string | null | void>) =>
     job()
@@ -54,7 +58,7 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: theme.background }}
+      style={background}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + BottomTabInset + Spacing.four }]}>
@@ -190,6 +194,23 @@ export default function SettingsScreen() {
             { value: '90', label: '1:30' },
             { value: '120', label: '2:00' },
             { value: '180', label: '3:00' },
+          ]}
+        />
+      </Card>
+
+      <SectionHeader title="Look" />
+      <Card>
+        <ThemedText type="heading">Background</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Random gives you a new soft design every time you open the app.
+        </ThemedText>
+        <Segmented
+          value={backgroundStyle}
+          onChange={setBackground}
+          options={[
+            { value: 'random', label: 'Random' },
+            { value: 'gradient', label: 'Gradient' },
+            { value: 'plain', label: 'Plain' },
           ]}
         />
       </Card>

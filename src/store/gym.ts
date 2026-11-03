@@ -3,6 +3,7 @@ import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import type { BackgroundStyle } from '@/lib/backgrounds';
 import { uid } from '@/lib/id';
 import type { Prefs, Session, SetKind, WorkoutState } from '@/lib/types';
 import {
@@ -57,6 +58,7 @@ interface GymState extends WorkoutState {
   /** Claude conversation transcript (append-only, reset per gym visit) */
   apiMessages: BetaMessageParam[];
   undoStack: UndoStep[];
+  background: BackgroundStyle;
   /** Rest timer length in seconds after each set; 0 turns it off */
   restSeconds: number;
   /** When the current rest ends (ms epoch), and what it's for */
@@ -75,6 +77,7 @@ interface GymState extends WorkoutState {
   /** Merge sessions from a backup or another app; returns how many were new */
   importSessions: (incoming: Session[]) => number;
   setRestSeconds: (s: number) => void;
+  setBackground: (b: BackgroundStyle) => void;
   extendRest: (seconds: number) => void;
   skipRest: () => void;
   clearToast: () => void;
@@ -135,6 +138,7 @@ export const useGym = create<GymState>()(
         apiMessages: [],
         undoStack: [],
         restSeconds: 120,
+        background: 'random',
         rest: null,
         toast: null,
 
@@ -190,6 +194,7 @@ export const useGym = create<GymState>()(
           if (r) set({ rest: { ...r, until: Math.max(r.until, Date.now()) + seconds * 1000 } });
         },
         skipRest: () => set({ rest: null }),
+        setBackground: (background) => set({ background }),
         clearToast: () => set({ toast: null }),
 
         addChat: (msg) => {
@@ -230,6 +235,7 @@ export const useGym = create<GymState>()(
         speakReplies: s.speakReplies,
         heartRateMonitor: s.heartRateMonitor,
         restSeconds: s.restSeconds,
+        background: s.background,
         chat: s.chat,
         apiMessages: s.apiMessages,
       }),
