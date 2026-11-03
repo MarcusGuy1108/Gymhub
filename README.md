@@ -8,7 +8,12 @@ Type or dictate what you're doing between sets — *"bench 80kg x 8"*, *"current
 
 - **Coach chat.** Messages turn into log entries: sets, reps and weights; treadmill speed, incline and time; bike levels; rowing distance. Each reply suggests a next step from your history: beat last week's set, bump the incline at the next 5-minute mark, rest time.
 - **Live cardio.** Send a status update mid-treadmill and it builds a timeline (0–10 min at 10% / 5 km/h, then 12%…), with estimated distance and calories. Quick-reply chips (*Incline 13%*, *Speed 5.5*, *Done*) let you update with one tap.
-- **Workout tab.** A Hevy-style manual logger with exercise cards, an add-set row, cardio cards with live update and finish controls, and a session timer.
+- **Workout tab.** A Hevy-style manual logger. Last session's weight and reps show as placeholders, and tapping *Add set* with empty fields uses them. Tap a set number to mark it **W** (warm-up) or **F** (to failure). Each exercise carries a body-area icon, and there's a session timer.
+- **Rest timer.** It starts after each working set and alerts you when it's time to go again, even with the phone locked. Choose 1–3 minutes, or off, in Settings.
+- **PB alerts.** A banner pops up when you set a new heaviest weight or estimated 1RM. Warm-ups never count.
+- **Muscle map.** Front and back body diagrams show how many hard sets each muscle got this week or this session. Alerts flag overwork (more than about 20 sets a week, or 10 in one session) and underwork.
+- **Ask for advice.** *Ask coach for tips* on the Workout tab, or *Share with an AI* on any session, which produces a written summary to paste into the Claude app.
+- **Backup and import.** Back up to iCloud Drive, Google Drive or Files, then restore from there. You can also import your Hevy history from its CSV export. Session times can be corrected afterwards.
 - **History and progress.** Every session, plus per-exercise history with best estimated 1RM, heaviest set and a progress chart.
 - **Free, private AI by default.** Apple Intelligence's on-device model reads your messages, so nothing leaves the phone and it works offline. You can switch to Claude in Settings for smarter coaching. If neither is available, a built-in parser handles the common phrasings.
 - **Live heart rate.** Turn on *Live heart rate* in Settings to read your Whoop, or any Bluetooth heart-rate strap, while you train. It shows in the workout banner, gets saved with your cardio updates, and the coach can see it. It works alongside the noop app.
