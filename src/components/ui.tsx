@@ -111,6 +111,7 @@ export function Field({ label, style, containerStyle, ...props }: TextInputProps
         </ThemedText>
       ) : null}
       <TextInput
+        accessibilityLabel={label}
         placeholderTextColor={theme.textSecondary}
         style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }, style]}
         {...props}

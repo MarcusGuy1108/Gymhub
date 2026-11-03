@@ -1,17 +1,21 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AddSetRow, CardioCard, StrengthCard } from '@/components/entry-cards';
+import { sendToCoach } from '@/coach';
+import { AddSetRow, AreaBadge, CardioCard, StrengthCard } from '@/components/entry-cards';
+import { MuscleMap } from '@/components/muscle-map';
 import { CardioPicker, ExercisePicker } from '@/components/pickers';
+import { RestTimer } from '@/components/rest-timer';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Icon, SectionHeader, Stat, confirm } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDate, formatDuration, formatMinutes, formatVolume } from '@/lib/format';
-import { sessionDurationMin, summarizeSession } from '@/lib/stats';
+import { sessionAlerts, setsPerMuscle, weeklyAlerts, type MuscleAlert } from '@/lib/muscles';
+import { nextSetHint, sessionDurationMin, summarizeSession } from '@/lib/stats';
 import type { Session } from '@/lib/types';
 import { useActiveSession, useGym } from '@/store/gym';
 
@@ -31,6 +35,53 @@ export default function WorkoutScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + BottomTabInset + Spacing.four }]}>
         {session ? <ActiveWorkout session={session} /> : <StartWorkout last={lastDone} />}
     </ScrollView>
+  );
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Over/under-training warnings, labelled in words rather than colour alone. */
+function Alerts({ alerts }: { alerts: MuscleAlert[] }) {
+  if (!alerts.length) return null;
+  return (
+    <Card>
+      {alerts.map((a) => (
+        <View key={`${a.muscle}-${a.kind}`} style={styles.alertRow}>
+          <Icon
+            name={a.kind === 'over' ? { ios: 'exclamationmark.triangle.fill', web: 'warning', android: 'warning' } : { ios: 'arrow.down.circle', web: 'south', android: 'south' }}
+            size={16}
+            color="accent"
+          />
+          <ThemedText type="small" style={styles.flex}>
+            <ThemedText type="smallBold">{a.kind === 'over' ? 'Overworked · ' : 'Underworked · '}</ThemedText>
+            {a.text}
+          </ThemedText>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+function ThisWeek() {
+  const sessions = useGym((s) => s.sessions);
+  const now = useNow(true, 60_000);
+  const { sets, alerts } = useMemo(
+    () => ({ sets: setsPerMuscle(sessions, now - WEEK_MS, now + 1), alerts: weeklyAlerts(sessions, now) }),
+    [sessions, now],
+  );
+  if (!sessions.length) return null;
+  return (
+    <>
+      <SectionHeader title="Last 7 days" />
+      <Alerts alerts={alerts} />
+      <Card>
+        <ThemedText type="heading">Muscles worked</ThemedText>
+        <ThemedText type="caption" themeColor="textSecondary">
+          Hard sets per muscle (warm-ups excluded; helper muscles count half). Aim for about 10–20 a week.
+        </ThemedText>
+        <MuscleMap sets={sets} weekly />
+      </Card>
+    </>
   );
 }
 
@@ -65,6 +116,7 @@ function StartWorkout({ last }: { last?: Session }) {
           </Card>
         </>
       ) : null}
+      <ThisWeek />
     </View>
   );
 }
@@ -93,9 +145,15 @@ function ActiveWorkout({ session }: { session: Session }) {
   const [title, setTitle] = useState(session.title);
 
   const hasPending = pending && !session.entries.some((e) => e.kind === 'strength' && e.exercise.toLowerCase() === pending.toLowerCase());
+  const alerts = useMemo(() => sessionAlerts(session), [session]);
+  const askCoach = () => {
+    sendToCoach('Look at my workout so far and give me 2–3 quick pointers: what’s going well, what to do next, and anything to watch out for.');
+    router.navigate('/');
+  };
 
   return (
     <View style={styles.stack}>
+      <RestTimer />
       <Card>
         <View style={styles.row}>
           {editingTitle ? (
@@ -124,7 +182,19 @@ function ActiveWorkout({ session }: { session: Session }) {
           </ThemedText>
         </View>
         <SummaryStats session={session} volumeUnit={prefs.weightUnit} />
+        <View style={styles.row}>
+          <Button title="Ask coach for tips" kind="secondary" compact icon={{ ios: 'sparkles', web: 'auto_awesome', android: 'auto_awesome' }} onPress={askCoach} style={styles.flex} />
+          <Button
+            title="Edit times"
+            kind="ghost"
+            compact
+            icon={{ ios: 'clock', web: 'schedule', android: 'schedule' }}
+            onPress={() => router.push({ pathname: '/history/[id]', params: { id: session.id } })}
+          />
+        </View>
       </Card>
+
+      <Alerts alerts={alerts} />
 
       {session.entries.length === 0 && !hasPending ? (
         <ThemedText themeColor="textSecondary" style={styles.empty}>
@@ -140,7 +210,7 @@ function ActiveWorkout({ session }: { session: Session }) {
         ),
       )}
 
-      {hasPending ? <PendingExercise name={pending} unit={prefs.weightUnit} onCancel={() => setPending(null)} /> : null}
+      {hasPending ? <PendingExercise name={pending} sessionId={session.id} unit={prefs.weightUnit} onCancel={() => setPending(null)} /> : null}
 
       <View style={styles.actions}>
         <Button title="Exercise" kind="secondary" icon={{ ios: 'dumbbell.fill', web: 'fitness_center', android: 'fitness_center' }} onPress={() => setPickExercise(true)} style={styles.flex} />
@@ -158,19 +228,14 @@ function ActiveWorkout({ session }: { session: Session }) {
   );
 }
 
-function PendingExercise({ name, unit, onCancel }: { name: string; unit: 'kg' | 'lb'; onCancel: () => void }) {
+function PendingExercise({ name, sessionId, unit, onCancel }: { name: string; sessionId: string; unit: 'kg' | 'lb'; onCancel: () => void }) {
   const dispatch = useGym((s) => s.dispatch);
-  const [weight, setWeight] = useState('');
-  const [reps, setReps] = useState('');
-  const add = () => {
-    const r = parseInt(reps, 10);
-    const w = parseFloat(weight.replace(',', '.'));
-    if (!r) return;
-    dispatch({ type: 'log_sets', exercise: name, sets: [{ reps: r, weight: Number.isFinite(w) ? w : null, unit }] });
-  };
+  const sessions = useGym((s) => s.sessions);
+  const hint = useMemo(() => nextSetHint(sessions, sessionId, name), [sessions, sessionId, name]);
   return (
     <Card>
       <View style={styles.row}>
+        <AreaBadge exercise={name} />
         <ThemedText type="heading" themeColor="accent" style={styles.flex}>
           {name}
         </ThemedText>
@@ -180,7 +245,7 @@ function PendingExercise({ name, unit, onCancel }: { name: string; unit: 'kg' | 
           </ThemedText>
         </Pressable>
       </View>
-      <AddSetRow weight={weight} reps={reps} setWeight={setWeight} setReps={setReps} unit={unit} onAdd={add} />
+      <AddSetRow hint={hint} unit={hint?.unit ?? unit} onAdd={(set) => dispatch({ type: 'log_sets', exercise: name, sets: [set] })} />
     </Card>
   );
 }
@@ -195,4 +260,5 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: Spacing.two },
   empty: { textAlign: 'center', paddingVertical: Spacing.three },
   titleInput: { flex: 1, fontSize: 17, fontWeight: '600', borderBottomWidth: 1, paddingVertical: 4 },
+  alertRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
 });

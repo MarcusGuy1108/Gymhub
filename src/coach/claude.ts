@@ -56,6 +56,7 @@ function buildTools(env: CoachEnv, out: TurnLog) {
               weight: z.number().nullable().describe('Load used; null for bodyweight'),
               unit: z.enum(['kg', 'lb']).optional().describe("Defaults to the user's preferred unit"),
               rpe: z.number().optional().describe('Rate of perceived exertion, if the user gave one'),
+              kind: z.enum(['warmup', 'failure']).optional().describe('Only for warm-up sets or sets taken to failure'),
             }),
           )
           .min(1),

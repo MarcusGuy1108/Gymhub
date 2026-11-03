@@ -18,6 +18,11 @@ export const Colors = {
     cardioSoft: '#DCEEF9',
     chart: '#C94A06',
     grid: '#E6E6EB',
+    // Sequential ramp for "how much" (muscle map); validated light→dark.
+    heat1: '#EE8A4C',
+    heat2: '#D9631D',
+    heat3: '#B24205',
+    heat4: '#7E2C02',
   },
   dark: {
     text: '#F4F4F6',
@@ -36,6 +41,10 @@ export const Colors = {
     cardioSoft: '#0E2A3B',
     chart: '#E8601A',
     grid: '#26262B',
+    heat1: '#9A4514',
+    heat2: '#C25A18',
+    heat3: '#E8762E',
+    heat4: '#FFA866',
   },
 } as const;
 

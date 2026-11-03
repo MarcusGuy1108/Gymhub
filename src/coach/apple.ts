@@ -36,6 +36,7 @@ const SCHEMA = {
                 reps: { type: 'integer' as const },
                 weight: { type: 'number' as const },
                 unit: { type: 'string' as const, enum: ['kg', 'lb'] },
+                kind: { type: 'string' as const, enum: ['warmup', 'failure'], description: 'Only for warm-up sets or sets to failure' },
               },
               required: ['reps'],
             },
@@ -66,7 +67,9 @@ const SCHEMA = {
 const Item = z.object({
   type: z.enum(TYPES),
   exercise: z.string().optional(),
-  sets: z.array(z.object({ reps: z.number().positive(), weight: z.number().optional(), unit: z.enum(['kg', 'lb']).optional() })).optional(),
+  sets: z
+    .array(z.object({ reps: z.number().positive(), weight: z.number().optional(), unit: z.enum(['kg', 'lb']).optional(), kind: z.enum(['warmup', 'failure']).optional() }))
+    .optional(),
   activity: z.enum(CARDIO_ACTIVITIES as [CardioActivity, ...CardioActivity[]]).optional(),
   elapsedMinutes: z.number().nonnegative().optional(),
   minutes: z.number().positive().optional(),
@@ -100,7 +103,7 @@ export function toActions(output: unknown, defaultActivity: CardioActivity = 'tr
     switch (a.type) {
       case 'log_sets':
         if (a.exercise && a.sets?.length) {
-          result.actions.push({ type: 'log_sets', exercise: a.exercise, sets: a.sets.map((s) => ({ reps: s.reps, weight: s.weight ?? null, unit: s.unit })) });
+          result.actions.push({ type: 'log_sets', exercise: a.exercise, sets: a.sets.map((s) => ({ reps: s.reps, weight: s.weight ?? null, unit: s.unit, ...(s.kind ? { kind: s.kind } : {}) })) });
         }
         break;
       case 'cardio_update':

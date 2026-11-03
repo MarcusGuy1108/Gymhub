@@ -1,6 +1,6 @@
-import { cardioCalories, cardioDistanceKm, cardioDurationMin } from '../stats';
+import { cardioCalories, cardioDistanceKm, cardioDurationMin, nextSetHint, sessionPRs, summarizeSession } from '../stats';
 import type { CardioEntry, StrengthEntry, WorkoutState } from '../types';
-import { activeSession, applyAction, STALE_SESSION_MS, type CoachAction } from '../workout';
+import { activeSession, applyAction, setSessionTimes, STALE_SESSION_MS, type CoachAction } from '../workout';
 
 const prefs = { weightUnit: 'kg' as const, distanceUnit: 'km' as const, bodyWeightKg: 75 };
 const T0 = new Date('2026-10-14T18:00:00').getTime();
@@ -39,7 +39,7 @@ describe('live treadmill updates', () => {
     expect(cardioDistanceKm(tm)).toBeCloseTo(1.7083, 3);
     expect(cardioCalories(tm, 75)).toBeGreaterThan(100);
     expect(results[0].message).toMatch(/Started a new session/);
-    expect(results[0].chip?.text).toMatch(/Treadmill · 5:00 · ≈0.42 km · 5 km\/h, 10% incline/);
+    expect(results[0].chip?.text).toMatch(/Treadmill · 5:00 · ≈0.42 km · 10% incline, 5 km\/h/);
   });
 
   it('estimates elapsed time from the clock when not given', () => {
@@ -91,8 +91,8 @@ describe('strength logging', () => {
     expect(bench.exercise).toBe('Bench Press');
     expect(bench.sets.map((s) => s.reps)).toEqual([6, 5]);
     expect(r1.message).toMatch(/Previous Bench Press .*80 kg × 8, 80 kg × 8/);
-    // 85×6 e1RM = 102 > 80×8 e1RM = 101.3
-    expect(r1.message).toMatch(/New estimated 1RM PR: 102 kg/);
+    // 85×6 e1RM = 102 > 80×8 e1RM = 101.3, and 85 kg is a new heaviest
+    expect(r1.highlight).toBe('New PB on Bench Press: heaviest Bench Press 85 kg (was 80) and estimated 1RM 102 kg (was 101.3).');
     expect(r2.state.sessions).toHaveLength(2);
   });
 
@@ -122,5 +122,39 @@ describe('sessions', () => {
     expect(state.activeSessionId).toBeNull();
     expect(state.sessions[0].title).toBe('Push day');
     expect(results[2].message).toMatch(/45 min, 1 sets, 320 kg volume/);
+  });
+});
+
+describe('set kinds, hints and PRs', () => {
+  const day = 24 * 60 * MIN;
+  const lastWeek = run([
+    [0, { type: 'log_sets', exercise: 'bench', sets: [{ reps: 10, weight: 40, kind: 'warmup' }, { reps: 8, weight: 80 }, { reps: 7, weight: 80 }] }],
+    [60, { type: 'finish_session' }],
+  ]).state;
+
+  it('keeps warm-ups out of volume and PBs', () => {
+    const s = lastWeek.sessions[0];
+    expect(summarizeSession(s)).toMatchObject({ sets: 3, reps: 15, volumeKg: 1200 });
+    // A heavy warm-up must not count as a new heaviest lift.
+    const r = applyAction(lastWeek, { type: 'log_sets', exercise: 'bench', sets: [{ reps: 1, weight: 100, kind: 'warmup' }] }, { now: T0 + 7 * day, prefs });
+    expect(r.highlight).toBeUndefined();
+  });
+
+  it('hints from last session, then from this session', () => {
+    expect(nextSetHint(lastWeek.sessions, undefined, 'Bench Press')).toEqual({ weight: 80, reps: 8, unit: 'kg' });
+    const today = applyAction(lastWeek, { type: 'log_sets', exercise: 'bench', sets: [{ reps: 9, weight: 80 }] }, { now: T0 + 7 * day, prefs }).state;
+    expect(nextSetHint(today.sessions, today.activeSessionId!, 'Bench Press')).toEqual({ weight: 80, reps: 9, unit: 'kg' });
+  });
+
+  it('lists the PRs a session set', () => {
+    const today = applyAction(lastWeek, { type: 'log_sets', exercise: 'bench', sets: [{ reps: 8, weight: 85 }] }, { now: T0 + 7 * day, prefs }).state;
+    const session = activeSession(today)!;
+    expect(sessionPRs(today.sessions, session, 'kg')).toEqual([{ exercise: 'Bench Press', e1rm: 107.7, previous: 101.3 }]);
+  });
+
+  it('edits session times but refuses an end before the start', () => {
+    const id = lastWeek.sessions[0].id;
+    expect(setSessionTimes(lastWeek, id, T0 - 30 * MIN, T0 + 60 * MIN).sessions[0].startedAt).toBe(T0 - 30 * MIN);
+    expect(setSessionTimes(lastWeek, id, T0, T0 - MIN)).toBe(lastWeek);
   });
 });

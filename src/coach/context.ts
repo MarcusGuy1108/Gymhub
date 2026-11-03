@@ -1,6 +1,7 @@
 import { CARDIO_ACTIVITIES, CARDIO_LABELS } from '@/lib/exercises';
 import { formatCardioTotals, formatDate, formatDuration, formatMinutes, formatSegment, formatSet, formatTime } from '@/lib/format';
-import { cardioHistory, exerciseHistory, maxIncline, maxSpeed, sessionDurationMin, topSet } from '@/lib/stats';
+import { MUSCLE_LABELS, MUSCLES, setsPerMuscle, weeklyAlerts } from '@/lib/muscles';
+import { cardioCalories, cardioHistory, exerciseHistory, maxIncline, maxSpeed, sessionDurationMin, sessionPRs, summarizeSession, topSet } from '@/lib/stats';
 import type { CardioActivity, Prefs, Session, WorkoutState } from '@/lib/types';
 import { activeSession } from '@/lib/workout';
 import { liveHeartRate } from '@/store/heart-rate';
@@ -31,6 +32,43 @@ function describeSession(s: Session, prefs: Prefs, detailed: boolean): string[] 
   return lines;
 }
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function muscleLine(sessions: Session[], now: number): string {
+  const sets = setsPerMuscle(sessions, now - WEEK_MS, now + 1);
+  return `Hard sets per muscle, last 7 days (target ~10–20): ${MUSCLES.map((m) => `${MUSCLE_LABELS[m]} ${Math.round(sets[m])}`).join(', ')}.`;
+}
+
+/**
+ * A self-contained Markdown write-up of one session plus recent context,
+ * for pasting into another AI (e.g. the Claude app) as a one-off advisor.
+ */
+export function sessionReport(state: WorkoutState, session: Session, prefs: Prefs): string {
+  const sum = summarizeSession(session);
+  const out = [
+    `# Workout: ${session.title}`,
+    `${formatDate(session.startedAt)}, ${formatTime(session.startedAt)} · ${formatDuration(sessionDurationMin(session))}`,
+    '',
+    `Sets: ${sum.sets} · Reps: ${sum.reps} · Volume: ${Math.round(sum.volumeKg)} kg · Cardio: ${Math.round(sum.cardioMin)} min`,
+    `Body weight: ${prefs.bodyWeightKg} kg. Weights in ${prefs.weightUnit}.`,
+    '',
+    '## Exercises',
+    ...describeSession(session, prefs, true),
+  ];
+  const kcal = session.entries.reduce((n, e) => n + (e.kind === 'cardio' ? (cardioCalories(e, prefs.bodyWeightKg) ?? 0) : 0), 0);
+  if (kcal) out.push(`Estimated cardio calories: ${Math.round(kcal)} kcal`);
+  const prs = sessionPRs(state.sessions, session, prefs.weightUnit);
+  if (prs.length) out.push('', '## New PBs', ...prs.map((p) => `- ${p.exercise}: estimated 1RM ${p.e1rm} (was ${p.previous})`));
+  out.push('', '## Context', muscleLine(state.sessions, session.endedAt ?? Date.now()));
+  const before = state.sessions.filter((s) => s.startedAt < session.startedAt).slice(0, 4);
+  if (before.length) {
+    out.push('Previous sessions:');
+    for (const s of before) out.push(`- ${formatDate(s.startedAt)} "${s.title}"`, ...describeSession(s, prefs, false));
+  }
+  out.push('', 'Please review this session: what went well, what to change next time, and any risk of over- or under-training.');
+  return out.join('\n');
+}
+
 /**
  * Snapshot of the user's log that rides along with each message, so Claude
  * always sees current state without extra tool calls.
@@ -53,6 +91,8 @@ export function buildAppState(state: WorkoutState, prefs: Prefs, now = Date.now(
   } else {
     lines.push('No active session (one starts automatically when something is logged).');
   }
+  lines.push(muscleLine(state.sessions, now));
+  for (const a of weeklyAlerts(state.sessions, now)) lines.push(`Note: ${a.text}`);
   const recent = state.sessions.filter((s) => s.id !== active?.id).slice(0, recentCount);
   if (recent.length) {
     lines.push('Recent sessions:');

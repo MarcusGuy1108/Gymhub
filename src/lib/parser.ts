@@ -224,7 +224,8 @@ function extractSets(clause: string, ctx: ParseContext): SetInput[] {
   const rpeM = sc.take(new RegExp(`\\brpe\\s*${NUM}`));
   const rpe = rpeM ? parseFloat(rpeM[1]) : undefined;
   const bodyweight = sc.take(/\b(bodyweight|body weight|bw)\b/) != null;
-  const withRpe = (s: SetInput): SetInput => (rpe != null ? { ...s, rpe } : s);
+  const kind = sc.take(/\bwarm ?-?ups?\b/) ? 'warmup' : sc.take(/\b(to failure|failed|failure)\b/) ? 'failure' : undefined;
+  const withRpe = (s: SetInput): SetInput => ({ ...s, ...(rpe != null ? { rpe } : {}), ...(kind ? { kind } : {}) });
 
   // "80 kg 8, 8, 6": one weight, several sets
   const repList = sc.take(new RegExp(`${NUM} (kg|lb)\\s*(?:x|for)?\\s*((?:\\d+\\b\\s*,?\\s*){2,6})(?:reps?)?(?!\\s*(?:kg|lb|x|sets?|min|sec))`));

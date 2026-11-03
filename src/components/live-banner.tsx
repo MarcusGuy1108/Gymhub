@@ -11,6 +11,8 @@ import type { CardioEntry } from '@/lib/types';
 import { useActiveSession, useGym } from '@/store/gym';
 import { liveHeartRate } from '@/store/heart-rate';
 
+import { useRestLeft } from './rest-timer';
+
 import { ThemedText } from './themed-text';
 import { Icon } from './ui';
 
@@ -20,6 +22,7 @@ export function LiveBanner() {
   const prefs = useGym((s) => s.prefs);
   const theme = useTheme();
   const now = useNow(!!session);
+  const rest = useRestLeft();
   if (!session) return null;
 
   const sum = summarizeSession(session);
@@ -30,6 +33,7 @@ export function LiveBanner() {
   if (sum.cardioMin && !running) bits.push(`${Math.round(sum.cardioMin)} min cardio`);
   const bpm = liveHeartRate(now);
   if (bpm) bits.push(`♥ ${bpm}`);
+  if (rest.left > 0) bits.push(`rest ${formatMinutes(rest.left / 60)}`);
 
   return (
     <Pressable onPress={() => router.navigate('/workout')} style={({ pressed }) => [styles.wrap, pressed && { opacity: 0.7 }]}>

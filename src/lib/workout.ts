@@ -3,6 +3,8 @@ import { formatCardioTotals, formatDate, formatDuration, formatMinutes, formatSe
 import { uid } from './id';
 import {
   bestE1rm,
+  bestWeight,
+  isWorkSet,
   cardioCalories,
   cardioHistory,
   cardioDurationMin,
@@ -20,6 +22,7 @@ import type {
   DistanceUnit,
   Prefs,
   Session,
+  SetKind,
   SpeedUnit,
   StrengthEntry,
   StrengthSet,
@@ -34,6 +37,7 @@ export interface SetInput {
   weight?: number | null;
   unit?: WeightUnit;
   rpe?: number;
+  kind?: SetKind;
 }
 
 export interface IntervalInput {
@@ -191,13 +195,16 @@ function logSets(state: WorkoutState, a: Extract<CoachAction, { type: 'log_sets'
     entry = { id: uid(), kind: 'strength', exercise, sets: [], startedAt: ctx.now };
     session.entries.push(entry);
   }
-  const previousBest = bestE1rm(ensured.state.sessions, exercise, ctx.prefs.weightUnit);
+  const unit = ctx.prefs.weightUnit;
+  const previousBest = bestE1rm(ensured.state.sessions, exercise, unit);
+  const previousHeaviest = bestWeight(ensured.state.sessions, exercise, unit);
   const added: StrengthSet[] = sets.map((s, i) => ({
     id: uid(),
     reps: Math.round(s.reps),
     weight: s.weight == null ? null : round(s.weight, 2),
     unit: s.unit ?? ctx.prefs.weightUnit,
     ...(s.rpe != null ? { rpe: s.rpe } : {}),
+    ...(s.kind ? { kind: s.kind } : {}),
     loggedAt: ctx.now + i,
   }));
   entry.sets.push(...added);
@@ -210,14 +217,15 @@ function logSets(state: WorkoutState, a: Extract<CoachAction, { type: 'log_sets'
   const prev = exerciseHistory(next.sessions, exercise, session.id)[0];
   if (prev) lines.push(`Previous ${exercise} (${formatDate(prev.date)}): ${prev.entry.sets.map(formatSet).join(', ')}.`);
   else lines.push(`First time logging ${exercise}.`);
-  const newBest = Math.max(...added.map((s) => convertWeight(e1rm(s), s.unit, ctx.prefs.weightUnit)));
-  let highlight: string | undefined;
-  if (previousBest > 0 && newBest > previousBest) {
-    highlight = `New estimated 1RM PR on ${exercise}: ${round(newBest)} ${ctx.prefs.weightUnit} (was ${round(previousBest)}).`;
-    lines.push(`New estimated 1RM PR: ${round(newBest)} ${ctx.prefs.weightUnit} (was ${round(previousBest)}).`);
-  } else if (previousBest > 0) {
-    lines.push(`Best estimated 1RM: ${round(previousBest)} ${ctx.prefs.weightUnit}.`);
-  }
+  const work = added.filter(isWorkSet);
+  const newBest = Math.max(0, ...work.map((s) => convertWeight(e1rm(s), s.unit, unit)));
+  const newHeaviest = Math.max(0, ...work.map((s) => (s.weight == null ? 0 : convertWeight(s.weight, s.unit, unit))));
+  const prs: string[] = [];
+  if (previousHeaviest > 0 && newHeaviest > previousHeaviest) prs.push(`heaviest ${exercise} ${round(newHeaviest, 2)} ${unit} (was ${round(previousHeaviest, 2)})`);
+  if (previousBest > 0 && newBest > previousBest) prs.push(`estimated 1RM ${round(newBest)} ${unit} (was ${round(previousBest)})`);
+  const highlight = prs.length ? `New PB on ${exercise}: ${prs.join(' and ')}.` : undefined;
+  if (highlight) lines.push(highlight);
+  else if (previousBest > 0) lines.push(`Best estimated 1RM: ${round(previousBest)} ${unit}.`);
 
   const chipSets = added.length > 2 ? `${added.length} sets · ${formatSet(added[added.length - 1])}` : added.map(formatSet).join(', ');
   return { state: next, ok: true, message: lines.join(' '), chip: { kind: 'strength', text: `${exercise} · ${chipSets}` }, highlight };
@@ -447,6 +455,23 @@ export function deleteSet(state: WorkoutState, sessionId: string, entryId: strin
 
 export function deleteEntry(state: WorkoutState, sessionId: string, entryId: string): WorkoutState {
   return mapSession(state, sessionId, (s) => ({ ...s, entries: s.entries.filter((e) => e.id !== entryId) }));
+}
+
+export function setSetKind(state: WorkoutState, sessionId: string, entryId: string, setId: string, kind: SetKind | undefined): WorkoutState {
+  return mapSession(state, sessionId, (s) => ({
+    ...s,
+    entries: s.entries.map((e) =>
+      e.id === entryId && e.kind === 'strength'
+        ? { ...e, sets: e.sets.map((x) => (x.id === setId ? { ...x, kind } : x)) }
+        : e,
+    ),
+  }));
+}
+
+/** Fix a session's start/end after the fact (e.g. it was started late). */
+export function setSessionTimes(state: WorkoutState, sessionId: string, startedAt: number, endedAt: number | null): WorkoutState {
+  if (endedAt != null && endedAt < startedAt) return state;
+  return mapSession(state, sessionId, (s) => ({ ...s, startedAt, endedAt }));
 }
 
 export function renameSession(state: WorkoutState, sessionId: string, title: string): WorkoutState {

@@ -154,3 +154,10 @@ describe('session commands', () => {
     expect(r.unparsed.length).toBe(1);
   });
 });
+
+describe('set kinds', () => {
+  it('reads warm-up and failure sets', () => {
+    expect(parseMessage('bench warm up 40kg x 10', ctx()).actions[0]).toMatchObject({ sets: [{ weight: 40, reps: 10, kind: 'warmup' }] });
+    expect(parseMessage('squat 100kg x 6 to failure', ctx()).actions[0]).toMatchObject({ exercise: 'Squat', sets: [{ weight: 100, reps: 6, kind: 'failure' }] });
+  });
+});

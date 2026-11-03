@@ -113,8 +113,8 @@ export function CardioPicker({ visible, onClose }: { visible: boolean; onClose: 
       </View>
       {speedOk || levelOk ? (
         <View style={styles.inputs}>
-          {speedOk ? <Field label={`Speed (${speedUnitFor(prefs)})`} value={speed} onChangeText={setSpeed} keyboardType="decimal-pad" placeholder="5" /> : null}
           {speedOk ? <Field label="Incline %" value={incline} onChangeText={setIncline} keyboardType="decimal-pad" placeholder="10" /> : null}
+          {speedOk ? <Field label={`Speed (${speedUnitFor(prefs)})`} value={speed} onChangeText={setSpeed} keyboardType="decimal-pad" placeholder="5" /> : null}
           {levelOk ? <Field label="Level" value={level} onChangeText={setLevel} keyboardType="decimal-pad" placeholder="8" /> : null}
         </View>
       ) : null}

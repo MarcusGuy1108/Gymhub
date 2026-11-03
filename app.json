@@ -40,7 +40,10 @@
         {
           "bluetoothAlwaysPermission": "GymHub reads live heart rate from your Whoop or other Bluetooth heart-rate strap."
         }
-      ]
+      ],
+      "expo-sharing",
+      "expo-image",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

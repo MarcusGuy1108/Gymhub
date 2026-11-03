@@ -1,12 +1,13 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, ScrollView, Share, StyleSheet, Switch, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Field, SectionHeader, Segmented, confirm } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { backupToFile, importFromFile } from '@/store/files';
 import { MODELS, useGym } from '@/store/gym';
 import { connectHeartRate, disconnectHeartRate, useHeartRate } from '@/store/heart-rate';
 import { getApiKey, setApiKey } from '@/store/secure';
@@ -43,9 +44,13 @@ export default function SettingsScreen() {
     setKeyDraft('');
   };
 
-  const exportData = () => {
-    Share.share({ title: 'GymHub export', message: JSON.stringify({ exportedAt: new Date().toISOString(), sessions }, null, 2) }).catch(() => {});
-  };
+  const restSeconds = useGym((s) => s.restSeconds);
+  const setRestSeconds = useGym((s) => s.setRestSeconds);
+  const [dataMsg, setDataMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const runData = (job: () => Promise<string | null | void>) =>
+    job()
+      .then((text) => text && setDataMsg({ text }))
+      .catch((e) => setDataMsg({ text: String((e as Error)?.message ?? e), error: true }));
 
   return (
     <ScrollView
@@ -170,12 +175,43 @@ export default function SettingsScreen() {
         </View>
       </Card>
 
+      <SectionHeader title="Workout" />
+      <Card>
+        <ThemedText type="heading">Rest timer</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Starts after each working set and alerts you when it’s time to go again, even with the phone locked.
+        </ThemedText>
+        <Segmented
+          value={String(restSeconds)}
+          onChange={(v) => setRestSeconds(Number(v))}
+          options={[
+            { value: '0', label: 'Off' },
+            { value: '60', label: '1:00' },
+            { value: '90', label: '1:30' },
+            { value: '120', label: '2:00' },
+            { value: '180', label: '3:00' },
+          ]}
+        />
+      </Card>
+
       <SectionHeader title="Data" />
       <Card>
         <ThemedText type="small" themeColor="textSecondary">
           {sessions.length} session{sessions.length === 1 ? '' : 's'} stored on this device.
         </ThemedText>
-        <Button title="Export workouts (JSON)" kind="secondary" onPress={exportData} />
+        <Button title="Back up workouts…" kind="secondary" icon={{ ios: 'icloud.and.arrow.up', web: 'cloud_upload', android: 'cloud_upload' }} onPress={() => runData(backupToFile)} />
+        <ThemedText type="caption" themeColor="textSecondary">
+          Saves a backup file. Choose “Save to Files” to keep it in iCloud Drive or Google Drive.
+        </ThemedText>
+        <Button title="Restore or import…" kind="secondary" icon={{ ios: 'square.and.arrow.down', web: 'upload_file', android: 'upload_file' }} onPress={() => runData(importFromFile)} />
+        <ThemedText type="caption" themeColor="textSecondary">
+          Pick a GymHub backup, or a Hevy workouts export (Hevy → Settings → Export & Import Data → Export Data). Workouts you already have are skipped.
+        </ThemedText>
+        {dataMsg ? (
+          <ThemedText type="small" themeColor={dataMsg.error ? 'danger' : 'success'}>
+            {dataMsg.text}
+          </ThemedText>
+        ) : null}
         <Button title="Clear coach chat" kind="secondary" onPress={() => confirm('Clear chat?', 'Your workouts are kept.', clearChat, 'Clear')} />
         <Button title="Erase all data" kind="danger" onPress={() => confirm('Erase everything?', 'All workouts, chat and settings on this device will be deleted.', resetAll, 'Erase')} />
       </Card>

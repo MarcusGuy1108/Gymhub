@@ -23,9 +23,10 @@ export function formatDuration(min: number): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-export function formatSet(set: Pick<StrengthSet, 'weight' | 'unit' | 'reps' | 'rpe'>): string {
+export function formatSet(set: Pick<StrengthSet, 'weight' | 'unit' | 'reps' | 'rpe' | 'kind'>): string {
   const w = set.weight == null ? 'BW' : `${formatNumber(set.weight, 2)} ${set.unit}`;
-  return `${w} × ${set.reps}${set.rpe != null ? ` @${formatNumber(set.rpe)}` : ''}`;
+  const tag = set.kind === 'warmup' ? ' (warm-up)' : set.kind === 'failure' ? ' (to failure)' : '';
+  return `${w} × ${set.reps}${set.rpe != null ? ` @${formatNumber(set.rpe)}` : ''}${tag}`;
 }
 
 export function formatSpeed(kmh: number, prefs: Pick<Prefs, 'distanceUnit'>): string {
@@ -43,8 +44,8 @@ export function formatVolume(kg: number, prefs: Pick<Prefs, 'weightUnit'>): stri
 
 export function formatSegmentSettings(seg: CardioSegment, prefs: Pick<Prefs, 'distanceUnit'>): string {
   const parts: string[] = [];
-  if (seg.speedKmh != null) parts.push(formatSpeed(seg.speedKmh, prefs));
   if (seg.incline != null) parts.push(`${formatNumber(seg.incline)}% incline`);
+  if (seg.speedKmh != null) parts.push(formatSpeed(seg.speedKmh, prefs));
   if (seg.level != null) parts.push(`level ${formatNumber(seg.level)}`);
   if (seg.heartRate != null) parts.push(`${seg.heartRate} bpm`);
   return parts.join(', ') || 'no settings';
@@ -69,4 +70,18 @@ export function formatDate(ts: number): string {
 
 export function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+/** "18:05" on the same day as `base` (ms epoch); null if it isn't a valid time. */
+export function parseClock(hhmm: string, base: number): number | null {
+  const m = hhmm.trim().match(/^(\d{1,2})[:.](\d{2})$/);
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  const d = new Date(base);
+  d.setHours(+m[1], +m[2], 0, 0);
+  return d.getTime();
+}
+
+export function formatClock(ts: number): string {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }

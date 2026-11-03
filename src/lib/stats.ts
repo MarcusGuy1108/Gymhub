@@ -9,8 +9,13 @@ export function e1rm(set: Pick<StrengthSet, 'weight' | 'reps'>): number {
   return set.weight * (1 + set.reps / 30);
 }
 
+/** Warm-ups don't count toward volume, PBs or muscle work. */
+export function isWorkSet(set: Pick<StrengthSet, 'kind'>): boolean {
+  return set.kind !== 'warmup';
+}
+
 export function setVolumeKg(set: StrengthSet): number {
-  if (set.weight == null) return 0;
+  if (set.weight == null || !isWorkSet(set)) return 0;
   return toKg(set.weight, set.unit) * set.reps;
 }
 
@@ -20,7 +25,8 @@ export function entryVolumeKg(entry: StrengthEntry): number {
 
 /** Heaviest set, ties broken by reps. */
 export function topSet(entry: StrengthEntry): StrengthSet | undefined {
-  return [...entry.sets].sort((a, b) => {
+  const work = entry.sets.filter(isWorkSet);
+  return [...(work.length ? work : entry.sets)].sort((a, b) => {
     const wa = a.weight == null ? -1 : toKg(a.weight, a.unit);
     const wb = b.weight == null ? -1 : toKg(b.weight, b.unit);
     return wb - wa || b.reps - a.reps;
@@ -116,6 +122,8 @@ export function sessionDurationMin(session: Session, now = Date.now()): number {
 
 export interface SessionSummary {
   sets: number;
+  /** Reps across working sets (warm-ups excluded) */
+  reps: number;
   volumeKg: number;
   exercises: number;
   cardioMin: number;
@@ -123,11 +131,12 @@ export interface SessionSummary {
 }
 
 export function summarizeSession(session: Session): SessionSummary {
-  const summary: SessionSummary = { sets: 0, volumeKg: 0, exercises: 0, cardioMin: 0, cardioKm: 0 };
+  const summary: SessionSummary = { sets: 0, reps: 0, volumeKg: 0, exercises: 0, cardioMin: 0, cardioKm: 0 };
   for (const e of session.entries) {
     if (e.kind === 'strength') {
       summary.exercises += 1;
       summary.sets += e.sets.length;
+      summary.reps += e.sets.filter(isWorkSet).reduce((n, s) => n + s.reps, 0);
       summary.volumeKg += entryVolumeKg(e);
     } else {
       summary.cardioMin += cardioDurationMin(e);
@@ -174,7 +183,7 @@ export function bestE1rm(sessions: Session[], exercise: string, unit: WeightUnit
   let best = 0;
   for (const { entry } of exerciseHistory(sessions, exercise)) {
     for (const set of entry.sets) {
-      if (set.id === excludeSetId) continue;
+      if (set.id === excludeSetId || !isWorkSet(set)) continue;
       best = Math.max(best, convertWeight(e1rm(set), set.unit, unit));
     }
   }
@@ -197,7 +206,7 @@ export function allExercises(sessions: Session[]): ExerciseStat[] {
       const stat = map.get(key) ?? { name: e.exercise, lastDate: 0, sessions: 0 };
       stat.sessions += 1;
       stat.lastDate = Math.max(stat.lastDate, e.startedAt);
-      for (const set of e.sets) {
+      for (const set of e.sets.filter(isWorkSet)) {
         if (!stat.best || toKg(e1rm(set), set.unit) > toKg(e1rm(stat.best), stat.best.unit)) stat.best = set;
       }
       map.set(key, stat);
@@ -207,3 +216,54 @@ export function allExercises(sessions: Session[]): ExerciseStat[] {
 }
 
 export { round };
+
+/** Heaviest working-set weight across all history, converted to `unit`. */
+export function bestWeight(sessions: Session[], exercise: string, unit: WeightUnit): number {
+  let best = 0;
+  for (const { entry } of exerciseHistory(sessions, exercise)) {
+    for (const set of entry.sets) {
+      if (set.weight != null && isWorkSet(set)) best = Math.max(best, convertWeight(set.weight, set.unit, unit));
+    }
+  }
+  return best;
+}
+
+export interface SessionPR {
+  exercise: string;
+  e1rm: number;
+  previous: number;
+}
+
+/** Lifts whose best estimated 1RM in this session beat everything logged before it. */
+export function sessionPRs(sessions: Session[], session: Session, unit: WeightUnit): SessionPR[] {
+  const earlier = sessions.filter((s) => s.startedAt < session.startedAt);
+  const prs: SessionPR[] = [];
+  for (const e of session.entries) {
+    if (e.kind !== 'strength') continue;
+    const best = Math.max(0, ...e.sets.filter(isWorkSet).map((s) => convertWeight(e1rm(s), s.unit, unit)));
+    const previous = bestE1rm(earlier, e.exercise, unit);
+    if (previous > 0 && best > previous) prs.push({ exercise: e.exercise, e1rm: round(best), previous: round(previous) });
+  }
+  return prs;
+}
+
+/**
+ * Suggested weight and reps for the next set: repeat the last set from this
+ * session, otherwise the same set number from last time.
+ */
+export function nextSetHint(
+  sessions: Session[],
+  sessionId: string | undefined,
+  exercise: string,
+): Pick<StrengthSet, 'weight' | 'reps' | 'unit'> | undefined {
+  const current = sessions
+    .find((s) => s.id === sessionId)
+    ?.entries.find((e): e is StrengthEntry => e.kind === 'strength' && sameExercise(e.exercise, exercise));
+  const done = current?.sets.length ?? 0;
+  const last = current?.sets[done - 1];
+  if (last && isWorkSet(last)) return { weight: last.weight, reps: last.reps, unit: last.unit };
+  const prev = exerciseHistory(sessions, exercise, sessionId)[0]?.entry.sets.filter(isWorkSet);
+  const workDone = current?.sets.filter(isWorkSet).length ?? 0;
+  const match = prev?.[Math.min(workDone, prev.length - 1)];
+  return match ? { weight: match.weight, reps: match.reps, unit: match.unit } : undefined;
+}

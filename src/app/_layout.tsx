@@ -5,12 +5,15 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import AppTabs from '@/components/app-tabs';
+import { Toast } from '@/components/toast';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useGym } from '@/store/gym';
 import { connectHeartRate } from '@/store/heart-rate';
+import { initRestNotifications } from '@/store/rest-notifications';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+initRestNotifications();
 
 function useHydrated() {
   return useSyncExternalStore(
@@ -48,6 +51,7 @@ export default function RootLayout() {
     <ThemeProvider value={navTheme}>
       <StatusBar style="auto" />
       <AppTabs />
+      <Toast />
     </ThemeProvider>
   );
 }

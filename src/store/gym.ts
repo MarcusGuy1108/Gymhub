@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { uid } from '@/lib/id';
-import type { Prefs, Session, WorkoutState } from '@/lib/types';
+import type { Prefs, Session, SetKind, WorkoutState } from '@/lib/types';
 import {
   activeSession,
   applyAction,
@@ -12,6 +12,8 @@ import {
   deleteSession,
   deleteSet,
   renameSession,
+  setSessionTimes,
+  setSetKind,
   type ApplyResult,
   type CoachAction,
   type LogChip,
@@ -55,6 +57,12 @@ interface GymState extends WorkoutState {
   /** Claude conversation transcript (append-only, reset per gym visit) */
   apiMessages: BetaMessageParam[];
   undoStack: UndoStep[];
+  /** Rest timer length in seconds after each set; 0 turns it off */
+  restSeconds: number;
+  /** When the current rest ends (ms epoch), and what it's for */
+  rest: { until: number; exercise: string } | null;
+  /** Short-lived celebration, e.g. a new PB */
+  toast: { text: string; at: number } | null;
 
   dispatch: (action: CoachAction, now?: number) => ApplyResult;
   undo: () => string;
@@ -62,6 +70,14 @@ interface GymState extends WorkoutState {
   deleteEntry: (sessionId: string, entryId: string) => void;
   deleteSession: (sessionId: string) => void;
   renameSession: (sessionId: string, title: string) => void;
+  setSetKind: (sessionId: string, entryId: string, setId: string, kind: SetKind | undefined) => void;
+  setSessionTimes: (sessionId: string, startedAt: number, endedAt: number | null) => void;
+  /** Merge sessions from a backup or another app; returns how many were new */
+  importSessions: (incoming: Session[]) => number;
+  setRestSeconds: (s: number) => void;
+  extendRest: (seconds: number) => void;
+  skipRest: () => void;
+  clearToast: () => void;
 
   addChat: (msg: Omit<ChatMessage, 'id' | 'at'> & { at?: number }) => string;
   setApiMessages: (messages: BetaMessageParam[]) => void;
@@ -118,13 +134,21 @@ export const useGym = create<GymState>()(
         chat: [],
         apiMessages: [],
         undoStack: [],
+        restSeconds: 120,
+        rest: null,
+        toast: null,
 
         dispatch: (action, now = Date.now()) => {
           // Stamp the strap's live reading onto cardio updates that don't carry one.
           const bpm = liveHeartRate(now);
           if (bpm && action.type === 'cardio_update' && action.heartRate == null) action = { ...action, heartRate: bpm };
           const result = applyAction(workout(get()), action, { now, prefs: get().prefs });
-          if (result.ok) commit(result.state);
+          if (!result.ok) return result;
+          commit(result.state);
+          if (result.highlight) set({ toast: { text: result.highlight, at: now } });
+          if (action.type === 'log_sets' && get().restSeconds > 0 && action.sets.some((s) => s.kind !== 'warmup')) {
+            set({ rest: { until: now + get().restSeconds * 1000, exercise: action.exercise } });
+          }
           return result;
         },
 
@@ -148,6 +172,25 @@ export const useGym = create<GymState>()(
         deleteEntry: (sessionId, entryId) => commit(deleteEntry(workout(get()), sessionId, entryId)),
         deleteSession: (sessionId) => commit(deleteSession(workout(get()), sessionId)),
         renameSession: (sessionId, title) => commit(renameSession(workout(get()), sessionId, title)),
+        setSetKind: (sessionId, entryId, setId, kind) => commit(setSetKind(workout(get()), sessionId, entryId, setId, kind)),
+        setSessionTimes: (sessionId, startedAt, endedAt) => commit(setSessionTimes(workout(get()), sessionId, startedAt, endedAt)),
+        importSessions: (incoming) => {
+          const existing = get().sessions;
+          // Skip anything already here: same id, or same title starting within a minute.
+          const fresh = incoming.filter(
+            (n) => !existing.some((e) => e.id === n.id || (e.title === n.title && Math.abs(e.startedAt - n.startedAt) < 60_000)),
+          );
+          const finished = fresh.map((s) => (s.endedAt == null ? { ...s, endedAt: s.startedAt } : s));
+          if (finished.length) commit({ ...workout(get()), sessions: [...existing, ...finished].sort((a, b) => b.startedAt - a.startedAt) });
+          return finished.length;
+        },
+        setRestSeconds: (restSeconds) => set({ restSeconds, ...(restSeconds === 0 ? { rest: null } : {}) }),
+        extendRest: (seconds) => {
+          const r = get().rest;
+          if (r) set({ rest: { ...r, until: Math.max(r.until, Date.now()) + seconds * 1000 } });
+        },
+        skipRest: () => set({ rest: null }),
+        clearToast: () => set({ toast: null }),
 
         addChat: (msg) => {
           const id = uid();
@@ -186,6 +229,7 @@ export const useGym = create<GymState>()(
         model: s.model,
         speakReplies: s.speakReplies,
         heartRateMonitor: s.heartRateMonitor,
+        restSeconds: s.restSeconds,
         chat: s.chat,
         apiMessages: s.apiMessages,
       }),

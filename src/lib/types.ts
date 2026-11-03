@@ -2,6 +2,9 @@ export type WeightUnit = 'kg' | 'lb';
 export type SpeedUnit = 'km/h' | 'mph';
 export type DistanceUnit = 'km' | 'mi' | 'm';
 
+/** Absent means a normal working set. */
+export type SetKind = 'warmup' | 'failure';
+
 export interface StrengthSet {
   id: string;
   reps: number;
@@ -9,6 +12,7 @@ export interface StrengthSet {
   weight: number | null;
   unit: WeightUnit;
   rpe?: number;
+  kind?: SetKind;
   loggedAt: number;
 }
 
