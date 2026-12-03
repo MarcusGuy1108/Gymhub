@@ -23,6 +23,9 @@ export default function AppTabs() {
         <TabTrigger name="workout" href="/workout" asChild>
           <TabButton icon={{ web: 'fitness_center' }}>Workout</TabButton>
         </TabTrigger>
+        <TabTrigger name="food" href="/food" asChild>
+          <TabButton icon={{ web: 'restaurant' }}>Food</TabButton>
+        </TabTrigger>
         <TabTrigger name="history" href="/history" asChild>
           <TabButton icon={{ web: 'history' }}>History</TabButton>
         </TabTrigger>
@@ -56,6 +59,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: '100%',
   },
-  tab: { flex: 1, maxWidth: MaxContentWidth / 4 },
+  tab: { flex: 1, maxWidth: MaxContentWidth / 5 },
   tabInner: { alignItems: 'center', gap: 2, paddingVertical: 4 },
 });

@@ -14,6 +14,7 @@ Type or dictate what you're doing between sets — *"bench 80kg x 8"*, *"current
 - **Muscle map.** Front and back body diagrams show how many hard sets each muscle got this week or this session. Alerts flag overwork (more than about 20 sets a week, or 10 in one session) and underwork.
 - **Ask for advice.** *Ask coach for tips* on the Workout tab, or *Share with an AI* on any session, which produces a written summary to paste into the Claude app.
 - **Backup and import.** Back up to iCloud Drive, Google Drive or Files, then restore from there. You can also import your Hevy history from its CSV export. Session times can be corrected afterwards.
+- **Food and calories.** A Food tab with a daily diary (breakfast, lunch, dinner, snacks), calories against a goal, and protein, carbs and fat. Scan a barcode to pull the product from [Open Food Facts](https://world.openfoodfacts.org), type a food in from its label (per serving or per 100 g), or build custom meals from your foods. Log by servings or grams. Everything you add is saved to *My foods* for next time.
 - **History and progress.** Every session, plus per-exercise history with best estimated 1RM, heaviest set and a progress chart.
 - **Free, private AI by default.** Apple Intelligence's on-device model reads your messages, so nothing leaves the phone and it works offline. You can switch to Claude in Settings for smarter coaching. If neither is available, a built-in parser handles the common phrasings.
 - **Live heart rate.** Turn on *Live heart rate* in Settings to read your Whoop, or any Bluetooth heart-rate strap, while you train. It shows in the workout banner, gets saved with your cardio updates, and the coach can see it. It works alongside the noop app.
@@ -78,7 +79,7 @@ On a treadmill, *"at 5k"* means a speed of 5 km/h. *"Ran 5k"* means a distance.
 
 ```
 src/
-  app/            Screens: (coach)/ chat, workout/, history/, settings/
+  app/            Screens: (coach)/ chat, workout/, food/, history/, settings/
   coach/          Claude tool-use loop, system prompt, offline fallback, per-turn context
   lib/            Pure logic with no React: data model, logging rules, phrase parser, stats, suggestions
   store/          Zustand store persisted to AsyncStorage; API key in SecureStore
@@ -102,7 +103,5 @@ npx expo start      # press w for the web preview
 
 - A push-to-talk button in the app with `expo-speech-recognition`. It needs a development build, not Expo Go.
 - Apple Health and Apple Watch heart rate.
-- A rest timer with a notification.
 - Routines and templates.
-- Import from Hevy's CSV export.
-- iCloud backup.
+- Logging food by talking to the coach.

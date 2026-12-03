@@ -11,7 +11,8 @@ export async function backupToFile(): Promise<void> {
   const file = new File(Paths.cache, `gymhub-backup-${new Date().toISOString().slice(0, 10)}.json`);
   if (file.exists) file.delete();
   file.create();
-  await file.write(makeBackup(useGym.getState().sessions));
+  const { sessions, foods, foodLog } = useGym.getState();
+  await file.write(makeBackup({ sessions, foods, foodLog }));
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'Save GymHub backup' });
 }
 
@@ -21,10 +22,11 @@ export async function importFromFile(): Promise<string | null> {
   if (picked.canceled) return null;
   const text = await picked.result.text();
   const isBackup = text.trimStart().startsWith('{');
-  const { sessions, skipped } = isBackup ? parseBackup(text) : { sessions: parseHevyCsv(text), skipped: 0 };
+  const { sessions, foods, foodLog, skipped } = isBackup ? parseBackup(text) : { sessions: parseHevyCsv(text), foods: [], foodLog: [], skipped: 0 };
   const added = useGym.getState().importSessions(sessions);
+  const meals = useGym.getState().importFood(foods, foodLog);
   const source = isBackup ? 'backup' : 'Hevy export';
-  const parts = [`Imported ${added} workout${added === 1 ? '' : 's'} from the ${source}.`];
+  const parts = [`Imported ${added} workout${added === 1 ? '' : 's'}${meals ? ` and ${meals} food entr${meals === 1 ? 'y' : 'ies'}` : ''} from the ${source}.`];
   if (sessions.length > added) parts.push(`${sessions.length - added} were already here.`);
   if (skipped) parts.push(`${skipped} couldn’t be read.`);
   return parts.join(' ');

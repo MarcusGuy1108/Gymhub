@@ -33,6 +33,7 @@ export default function SettingsScreen() {
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [keyDraft, setKeyDraft] = useState('');
   const [bodyWeight, setBodyWeight] = useState(String(prefs.bodyWeightKg));
+  const [kcalGoal, setKcalGoal] = useState(prefs.kcalGoal ? String(prefs.kcalGoal) : '');
 
   useFocusEffect(
     useCallback(() => {
@@ -179,6 +180,23 @@ export default function SettingsScreen() {
         </View>
       </Card>
 
+      <SectionHeader title="Food" />
+      <Card>
+        <Field
+          label="Daily calorie goal (kcal)"
+          value={kcalGoal}
+          onChangeText={setKcalGoal}
+          onEndEditing={() => {
+            const v = Math.round(parseFloat(kcalGoal.replace(',', '.')));
+            if (v >= 500 && v <= 10000) setPrefs({ kcalGoal: v });
+            else if (!kcalGoal.trim()) setPrefs({ kcalGoal: undefined });
+            else setKcalGoal(prefs.kcalGoal ? String(prefs.kcalGoal) : '');
+          }}
+          keyboardType="number-pad"
+          placeholder="e.g. 2400 (leave empty for none)"
+        />
+      </Card>
+
       <SectionHeader title="Workout" />
       <Card>
         <ThemedText type="heading">Rest timer</ThemedText>
@@ -234,7 +252,7 @@ export default function SettingsScreen() {
           </ThemedText>
         ) : null}
         <Button title="Clear coach chat" kind="secondary" onPress={() => confirm('Clear chat?', 'Your workouts are kept.', clearChat, 'Clear')} />
-        <Button title="Erase all data" kind="danger" onPress={() => confirm('Erase everything?', 'All workouts, chat and settings on this device will be deleted.', resetAll, 'Erase')} />
+        <Button title="Erase all data" kind="danger" onPress={() => confirm('Erase everything?', 'All workouts, food, chat and settings on this device will be deleted.', resetAll, 'Erase')} />
       </Card>
     </ScrollView>
   );

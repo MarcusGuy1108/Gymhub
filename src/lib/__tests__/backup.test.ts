@@ -1,4 +1,5 @@
 import { makeBackup, parseBackup } from '../backup';
+import type { FoodItem, FoodLogEntry } from '../food';
 import type { Session } from '../types';
 
 const session: Session = {
@@ -12,14 +13,25 @@ const session: Session = {
   ],
 };
 
+const per = { kcal: 121, protein: 1.2, carbs: 15, fat: 6.3 };
+const foods: FoodItem[] = [{ id: 'f1', name: 'Twix', barcode: '5000159484695', serving: '1 bar', servingSize: 43.1, unit: 'g', per, usedAt: 5 }];
+const foodLog: FoodLogEntry[] = [{ id: 'l1', at: 3_000, meal: 'snacks', itemId: 'f1', name: 'Twix', serving: '1 bar', servings: 2, per }];
+
 describe('backup', () => {
-  it('round-trips sessions', () => {
-    expect(parseBackup(makeBackup([session]))).toEqual({ sessions: [session], skipped: 0 });
+  it('round-trips sessions and food', () => {
+    expect(parseBackup(makeBackup({ sessions: [session], foods, foodLog }))).toEqual({ sessions: [session], foods, foodLog, skipped: 0 });
+  });
+
+  it('reads backups from before food tracking', () => {
+    expect(parseBackup(JSON.stringify({ sessions: [session] }))).toEqual({ sessions: [session], foods: [], foodLog: [], skipped: 0 });
   });
 
   it('skips malformed sessions and rejects non-backups', () => {
-    const text = JSON.stringify({ sessions: [session, { id: 2, title: 'bad' }, { ...session, id: 's3', entries: [{ kind: 'alien' }] }] });
-    expect(parseBackup(text)).toMatchObject({ skipped: 2, sessions: [{ id: 's1' }] });
+    const text = JSON.stringify({
+      sessions: [session, { id: 2, title: 'bad' }, { ...session, id: 's3', entries: [{ kind: 'alien' }] }],
+      foodLog: [...foodLog, { ...foodLog[0], meal: 'elevenses' }],
+    });
+    expect(parseBackup(text)).toMatchObject({ skipped: 3, sessions: [{ id: 's1' }], foodLog: [{ id: 'l1' }] });
     expect(() => parseBackup('title,start_time')).toThrow(/not valid JSON/);
     expect(() => parseBackup('{"workouts": []}')).toThrow(/no sessions/);
   });

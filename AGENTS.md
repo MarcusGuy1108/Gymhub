@@ -44,6 +44,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 - `src/lib/` holds pure logic (no React): the data model (`types.ts`), logging rules (`workout.ts`), the offline phrase parser (`parser.ts`), stats and suggestions. Keep it pure so `npm test` covers it.
 - The Claude coach (`src/coach/claude.ts`) and the offline parser both emit `CoachAction`s, which `applyAction` applies. Add new loggable things there first, then expose them as a tool and/or parser rule.
+- Food tracking: `src/lib/food.ts` holds the pure diary maths and the Open Food Facts parser; `src/store/barcode.ts` does the camera scan and network lookup. Diary entries copy a food's nutrition, so editing "My foods" never rewrites history.
 - Keep `src/coach/prompt.ts` free of per-request data so the prompt cache stays warm; per-turn state goes in the `<app_state>` block built by `src/coach/context.ts`.
 - `metro.config.js` resolves `@anthropic-ai/sdk` through its CommonJS build (its ESM build has circular imports that break under Metro). Don't remove it.
 - Metro's file watcher can miss edits in some sandboxes; restart with `npx expo start --clear` (or use `npx expo export -p web`) if changes don't show up.

@@ -84,6 +84,8 @@ export interface Prefs {
   /** Drives both speed (km/h vs mph) and distance (km vs mi) display */
   distanceUnit: 'km' | 'mi';
   bodyWeightKg: number;
+  /** Daily calorie target for the Food tab */
+  kcalGoal?: number;
 }
 
 export interface WorkoutState {

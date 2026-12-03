@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { BackgroundStyle } from '@/lib/backgrounds';
+import { logTime, portionOf, startOfDay, type FoodItem, type FoodLogEntry, type MealSlot, type Portion } from '@/lib/food';
 import { uid } from '@/lib/id';
 import type { Prefs, Session, SetKind, WorkoutState } from '@/lib/types';
 import {
@@ -65,6 +66,9 @@ interface GymState extends WorkoutState {
   rest: { until: number; exercise: string } | null;
   /** Short-lived celebration, e.g. a new PB */
   toast: { text: string; at: number } | null;
+  /** "My foods": scanned, typed-in and custom meals, most recently used first */
+  foods: FoodItem[];
+  foodLog: FoodLogEntry[];
 
   dispatch: (action: CoachAction, now?: number) => ApplyResult;
   undo: () => string;
@@ -81,6 +85,16 @@ interface GymState extends WorkoutState {
   extendRest: (seconds: number) => void;
   skipRest: () => void;
   clearToast: () => void;
+
+  /** Add or update a food (matched by id, then barcode) and return it as saved */
+  saveFood: (food: Omit<FoodItem, 'id'> & { id?: string }) => FoodItem;
+  deleteFood: (id: string) => void;
+  /** Log to `day` (local midnight), today if omitted */
+  logFood: (food: FoodItem, servings: number, meal: MealSlot, day?: number) => void;
+  updateFoodEntry: (id: string, patch: Partial<Pick<FoodLogEntry, 'servings' | 'meal'>>) => void;
+  deleteFoodEntry: (id: string) => void;
+  /** Merge foods and diary entries from a backup; returns how many diary entries were new */
+  importFood: (foods: FoodItem[], log: FoodLogEntry[]) => number;
 
   addChat: (msg: Omit<ChatMessage, 'id' | 'at'> & { at?: number }) => string;
   setApiMessages: (messages: BetaMessageParam[]) => void;
@@ -141,6 +155,8 @@ export const useGym = create<GymState>()(
         background: 'random',
         rest: null,
         toast: null,
+        foods: [],
+        foodLog: [],
 
         dispatch: (action, now = Date.now()) => {
           // Stamp the strap's live reading onto cardio updates that don't carry one.
@@ -197,6 +213,32 @@ export const useGym = create<GymState>()(
         setBackground: (background) => set({ background }),
         clearToast: () => set({ toast: null }),
 
+        saveFood: (food) => {
+          const foods = get().foods;
+          const existing = foods.find((f) => (food.id && f.id === food.id) || (food.barcode && f.barcode === food.barcode));
+          const saved: FoodItem = { ...food, id: existing?.id ?? food.id ?? uid() };
+          set({ foods: [saved, ...foods.filter((f) => f.id !== saved.id)] });
+          return saved;
+        },
+        deleteFood: (id) => set({ foods: get().foods.filter((f) => f.id !== id) }),
+        logFood: (food, servings, meal, day) => {
+          const now = Date.now();
+          const portion: Portion = portionOf(food, servings);
+          set({
+            foodLog: [...get().foodLog, { ...portion, id: uid(), at: logTime(day ?? startOfDay(now), meal, now), meal, itemId: food.id }],
+            foods: get().foods.map((f) => (f.id === food.id ? { ...f, usedAt: now } : f)),
+          });
+        },
+        updateFoodEntry: (id, patch) => set({ foodLog: get().foodLog.map((e) => (e.id === id ? { ...e, ...patch } : e)) }),
+        deleteFoodEntry: (id) => set({ foodLog: get().foodLog.filter((e) => e.id !== id) }),
+        importFood: (foods, log) => {
+          const haveFood = new Set(get().foods.map((f) => f.id));
+          const haveLog = new Set(get().foodLog.map((e) => e.id));
+          const freshLog = log.filter((e) => !haveLog.has(e.id));
+          set({ foods: [...get().foods, ...foods.filter((f) => !haveFood.has(f.id))], foodLog: [...get().foodLog, ...freshLog] });
+          return freshLog.length;
+        },
+
         addChat: (msg) => {
           const id = uid();
           set({ chat: [...get().chat, { ...msg, id, at: msg.at ?? Date.now() }].slice(-300) });
@@ -218,7 +260,7 @@ export const useGym = create<GymState>()(
         setSpeakReplies: (speakReplies) => set({ speakReplies }),
         setHeartRateMonitor: (heartRateMonitor) => set({ heartRateMonitor }),
         resetAll: () =>
-          set({ sessions: [], activeSessionId: null, chat: [], apiMessages: [], undoStack: [], prefs: DEFAULT_PREFS }),
+          set({ sessions: [], activeSessionId: null, chat: [], apiMessages: [], undoStack: [], prefs: DEFAULT_PREFS, foods: [], foodLog: [] }),
       };
     },
     {
@@ -236,6 +278,8 @@ export const useGym = create<GymState>()(
         heartRateMonitor: s.heartRateMonitor,
         restSeconds: s.restSeconds,
         background: s.background,
+        foods: s.foods,
+        foodLog: s.foodLog,
         chat: s.chat,
         apiMessages: s.apiMessages,
       }),

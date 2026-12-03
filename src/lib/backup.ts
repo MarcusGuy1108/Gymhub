@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 
 import { CARDIO_ACTIVITIES } from './exercises';
+import { MEALS, type FoodItem, type FoodLogEntry } from './food';
 import type { CardioActivity, Session } from './types';
 
 const StrengthSet = z.object({
@@ -50,15 +51,54 @@ const SessionSchema = z.object({
   notes: z.string().optional(),
 });
 
-export function makeBackup(sessions: Session[], now = new Date()): string {
-  return JSON.stringify({ app: 'GymHub', version: 1, exportedAt: now.toISOString(), sessions }, null, 2);
+const Nutrients = z.object({ kcal: z.number(), protein: z.number(), carbs: z.number(), fat: z.number() });
+const Portion = z.object({
+  name: z.string(),
+  serving: z.string(),
+  servingSize: z.number().optional(),
+  unit: z.enum(['g', 'ml']).optional(),
+  servings: z.number(),
+  per: Nutrients,
+});
+const FoodSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  brand: z.string().optional(),
+  barcode: z.string().optional(),
+  serving: z.string(),
+  servingSize: z.number().optional(),
+  unit: z.enum(['g', 'ml']).optional(),
+  per: Nutrients,
+  parts: z.array(Portion).optional(),
+  usedAt: z.number().optional(),
+});
+const FoodLogSchema = Portion.extend({ id: z.string(), at: z.number(), meal: z.enum(MEALS), itemId: z.string().optional() });
+
+export interface BackupData {
+  sessions: Session[];
+  foods: FoodItem[];
+  foodLog: FoodLogEntry[];
+}
+
+export function makeBackup({ sessions, foods, foodLog }: BackupData, now = new Date()): string {
+  return JSON.stringify({ app: 'GymHub', version: 2, exportedAt: now.toISOString(), sessions, foods, foodLog }, null, 2);
+}
+
+/** Keep the items that match the schema; count the rest. */
+function valid<T>(list: unknown, schema: z.ZodType, out: T[]): number {
+  if (!Array.isArray(list)) return 0;
+  for (const item of list) {
+    const r = schema.safeParse(item);
+    if (r.success) out.push(r.data as T);
+  }
+  return list.length - out.length;
 }
 
 /**
  * Read a GymHub backup file. The file comes from outside the app, so every
- * session is validated; malformed ones are skipped rather than imported.
+ * session and food is validated; malformed ones are skipped rather than imported.
  */
-export function parseBackup(text: string): { sessions: Session[]; skipped: number } {
+export function parseBackup(text: string): BackupData & { skipped: number } {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -67,10 +107,9 @@ export function parseBackup(text: string): { sessions: Session[]; skipped: numbe
   }
   const list = (data as { sessions?: unknown })?.sessions;
   if (!Array.isArray(list)) throw new Error('That file isn’t a GymHub backup (no sessions found).');
-  const sessions: Session[] = [];
-  for (const item of list) {
-    const r = SessionSchema.safeParse(item);
-    if (r.success) sessions.push(r.data as Session);
-  }
-  return { sessions, skipped: list.length - sessions.length };
+  const backup: BackupData = { sessions: [], foods: [], foodLog: [] };
+  const d = data as { foods?: unknown; foodLog?: unknown };
+  // Backups from before food tracking have no food lists; that's fine.
+  const skipped = valid(list, SessionSchema, backup.sessions) + valid(d.foods, FoodSchema, backup.foods) + valid(d.foodLog, FoodLogSchema, backup.foodLog);
+  return { ...backup, skipped };
 }
