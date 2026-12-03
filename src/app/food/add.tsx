@@ -1,18 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AmountInput, FoodRow, macroLine } from '@/components/food-ui';
 import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Field, confirm } from '@/components/ui';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { MEAL_LABELS, MEALS, scale, type FoodItem, type MealSlot } from '@/lib/food';
-import { canScan, scanBarcode } from '@/store/barcode';
+import { Button, Card, Field, SectionHeader, confirm } from '@/components/ui';
+import { BottomTabInset, MaxContentWidth, Spacing, type ThemeColor } from '@/constants/theme';
+import { MEAL_LABELS, MEALS, scale, type FoodItem, type FoodSearchHit, type MealSlot } from '@/lib/food';
+import { canScan, scanBarcode, searchFoods } from '@/store/barcode';
 import { useGym } from '@/store/gym';
 
-/** Search "My foods" and add one to a meal, or scan / create a new one. */
+/** Search "My foods" or Open Food Facts and add one to a meal, or scan / create a new one. */
 export default function AddFood() {
   const params = useLocalSearchParams<{ meal?: string; day?: string }>();
   const meal: MealSlot = MEALS.includes(params.meal as MealSlot) ? (params.meal as MealSlot) : 'snacks';
@@ -24,6 +24,8 @@ export default function AddFood() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [online, setOnline] = useState<{ query: string; hits: FoodSearchHit[] } | null>(null);
+  const [searching, setSearching] = useState(false);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -32,17 +34,29 @@ export default function AddFood() {
   }, [foods, query]);
 
   const next = { meal, ...(day ? { day: String(day) } : {}) };
+  // A product code from the scanner or a search result: open the saved copy if there is one.
+  const openCode = (code: string) => {
+    const known = foods.find((f) => f.barcode === code);
+    if (known) {
+      setQuery('');
+      setSelected(known.id);
+    } else router.push({ pathname: '/food/item', params: { ...next, barcode: code } });
+  };
   const scan = () => {
     setError(null);
-    scanBarcode((code) => {
-      const known = foods.find((f) => f.barcode === code);
-      if (known) {
-        setQuery('');
-        setSelected(known.id);
-      } else router.push({ pathname: '/food/item', params: { ...next, barcode: code } });
-    })
+    scanBarcode(openCode)
       .then(setError)
       .catch((e) => setError(String((e as Error)?.message ?? e)));
+  };
+  const q = query.trim();
+  const searchOnline = () => {
+    if (q.length < 2 || searching) return;
+    setError(null);
+    setSearching(true);
+    searchFoods(q)
+      .then((hits) => setOnline({ query: q, hits }))
+      .catch((e) => setError(String((e as Error)?.message ?? e)))
+      .finally(() => setSearching(false));
   };
 
   return (
@@ -61,7 +75,16 @@ export default function AddFood() {
       </View>
       {error ? <ThemedText type="small" themeColor="danger">{error}</ThemedText> : null}
 
-      <Field placeholder="Search my foods" value={query} onChangeText={setQuery} autoCorrect={false} clearButtonMode="while-editing" accessibilityLabel="Search my foods" />
+      <Field
+        placeholder="Search foods, e.g. greek yogurt"
+        value={query}
+        onChangeText={setQuery}
+        onSubmitEditing={searchOnline}
+        returnKeyType="search"
+        autoCorrect={false}
+        clearButtonMode="while-editing"
+        accessibilityLabel="Search foods"
+      />
 
       {shown.length ? (
         <Card style={styles.list}>
@@ -80,10 +103,59 @@ export default function AddFood() {
         </Card>
       ) : (
         <ThemedText themeColor="textSecondary" style={styles.empty}>
-          {foods.length ? 'No matches.' : 'Nothing saved yet. Scan a barcode or add a food or meal, and it’ll be here next time.'}
+          {foods.length ? 'Nothing in My foods matches.' : 'Nothing saved yet. Search, scan a barcode or add a food or meal, and it’ll be here next time.'}
         </ThemedText>
       )}
+
+      {q.length >= 2 && online?.query !== q ? (
+        <Button
+          title={searching ? 'Searching…' : `Search Open Food Facts for “${q}”`}
+          kind="secondary"
+          icon={{ ios: 'magnifyingglass', web: 'search', android: 'search' }}
+          disabled={searching}
+          onPress={searchOnline}
+        />
+      ) : null}
+      {online ? (
+        <>
+          <SectionHeader title={`Online results for “${online.query}”`} />
+          {online.hits.length ? (
+            <Card style={styles.list}>
+              {online.hits.map((h) => (
+                <SearchHitRow key={h.code} hit={h} onPress={() => openCode(h.code)} />
+              ))}
+            </Card>
+          ) : (
+            <ThemedText themeColor="textSecondary" style={styles.empty}>
+              Nothing found. Try fewer words, or add it yourself with New food.
+            </ThemedText>
+          )}
+        </>
+      ) : null}
     </ScrollView>
+  );
+}
+
+const NUTRI_TONE: Record<string, ThemeColor> = { a: 'success', b: 'success', c: 'textSecondary', d: 'danger', e: 'danger' };
+
+/** A product found by name. Tapping it fetches the nutrition, like a scan. */
+function SearchHitRow({ hit, onPress }: { hit: FoodSearchHit; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      <View style={styles.flex}>
+        <ThemedText type="smallBold" numberOfLines={2}>
+          {hit.name}
+        </ThemedText>
+        <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
+          {[hit.brand, hit.quantity].filter(Boolean).join(' · ') || ' '}
+        </ThemedText>
+      </View>
+      {hit.nutriscore ? (
+        <ThemedText type="caption" themeColor={NUTRI_TONE[hit.nutriscore]}>
+          Nutri-Score {hit.nutriscore.toUpperCase()}
+        </ThemedText>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -126,4 +198,6 @@ const styles = StyleSheet.create({
   list: { paddingVertical: Spacing.one },
   picked: { gap: Spacing.two, paddingBottom: Spacing.two },
   empty: { textAlign: 'center', paddingVertical: Spacing.four },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, minHeight: 44 },
+  pressed: { opacity: 0.6 },
 });

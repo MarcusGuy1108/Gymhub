@@ -252,3 +252,77 @@ export function parseOffProduct(json: unknown, barcode: string): { food: Omit<Fo
   if (Object.values(rating).some((v) => v !== undefined)) food.rating = rating;
   return { food, complete: kcal100 != null };
 }
+
+/** A product from a name search; open it by `code` to get its nutrition. */
+export interface FoodSearchHit {
+  code: string;
+  name: string;
+  brand?: string;
+  /** Pack size, e.g. "500 g" */
+  quantity?: string;
+  nutriscore?: FoodRating['nutriscore'];
+}
+
+const OffHit = z.object({
+  code: z.string().regex(/^\d{4,14}$/),
+  product_name: z.string().optional().catch(undefined),
+  product_name_en: z.string().optional().catch(undefined),
+  brands: z.union([z.array(z.string()), z.string()]).optional().catch(undefined),
+  quantity: z.string().optional().catch(undefined),
+  nutriscore_grade: z.enum(['a', 'b', 'c', 'd', 'e']).optional().catch(undefined),
+});
+
+/** Fields to ask the Open Food Facts search for. */
+export const OFF_SEARCH_FIELDS = 'code,product_name,product_name_en,brands,quantity,nutriscore_grade';
+
+/** Read a search.openfoodfacts.org response, skipping hits with no name or barcode. */
+export function parseOffSearch(json: unknown): FoodSearchHit[] {
+  const hits = (json as { hits?: unknown })?.hits;
+  if (!Array.isArray(hits)) return [];
+  const out: FoodSearchHit[] = [];
+  for (const raw of hits) {
+    const h = OffHit.safeParse(raw);
+    if (!h.success) continue;
+    const name = [h.data.product_name, h.data.product_name_en].map((s) => s?.trim()).find(Boolean);
+    if (!name) continue;
+    const brands = typeof h.data.brands === 'string' ? h.data.brands.split(',') : (h.data.brands ?? []);
+    // The search index tags brands with a language ("xx:Tesco").
+    const brand = brands[0]?.replace(/^[a-z]{2}:/, '').trim() || undefined;
+    out.push({ code: h.data.code, name, brand, quantity: h.data.quantity?.trim() || undefined, nutriscore: h.data.nutriscore_grade });
+  }
+  return out;
+}
+
+/** The user's words as a search query, with query syntax stripped, limited to a country when given. */
+export function offSearchQuery(text: string, country?: string): string {
+  // Lower case so AND/OR/NOT stay words, and drop characters the query language treats as operators.
+  const words = text
+    .toLowerCase()
+    .replace(/[+\-!(){}[\]^"~*?:\\/&|<>=]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return country ? `${words} countries:"en:${country}"` : words;
+}
+
+// shortcut: a short list of countries; anywhere else searches worldwide. Add more if someone needs them.
+const OFF_COUNTRIES: Record<string, string> = {
+  GB: 'united-kingdom',
+  IE: 'ireland',
+  US: 'united-states',
+  CA: 'canada',
+  AU: 'australia',
+  NZ: 'new-zealand',
+  FR: 'france',
+  DE: 'germany',
+  ES: 'spain',
+  IT: 'italy',
+  NL: 'netherlands',
+  BE: 'belgium',
+  CH: 'switzerland',
+};
+
+/** Open Food Facts country for a device locale such as "en-GB", so local products come first. */
+export function offCountry(locale: string): string | undefined {
+  const region = locale.split(/[-_]/).slice(1).find((p) => /^[A-Z]{2}$/.test(p));
+  return region ? OFF_COUNTRIES[region] : undefined;
+}

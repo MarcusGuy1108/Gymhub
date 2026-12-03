@@ -1,4 +1,18 @@
-import { describeAmount, entriesOn, foodScore, logTime, mealForTime, mealPer, parseOffProduct, shiftDay, startOfDay, totalOf } from '../food';
+import {
+  describeAmount,
+  entriesOn,
+  foodScore,
+  logTime,
+  mealForTime,
+  mealPer,
+  offCountry,
+  offSearchQuery,
+  parseOffProduct,
+  parseOffSearch,
+  shiftDay,
+  startOfDay,
+  totalOf,
+} from '../food';
 
 // Trimmed from real Open Food Facts responses.
 const twix = {
@@ -105,5 +119,33 @@ describe('health rating', () => {
     expect(foodScore({ nutriscore: 'd' })).toEqual({ score: 25, label: 'Poor' });
     expect(foodScore({ nova: 1, additives: [] })).toBeNull();
     expect(foodScore(undefined)).toBeNull();
+  });
+});
+
+describe('search by name', () => {
+  it('reads search hits, cleaning brands and skipping unusable ones', () => {
+    const json = {
+      hits: [
+        { code: '4056489148739', product_name: 'Creamy Greek Style Natural Yogurt', brands: ['xx:milbona'], quantity: '1kg', nutriscore_grade: 'c' },
+        { code: '5000462416772', product_name: ' ', product_name_en: 'Greek Style Yogurt', brands: 'Tesco, Tesco Finest', nutriscore_grade: 'unknown' },
+        { code: '2000000085748', product_name: '' },
+        { code: 'not-a-code', product_name: 'Bad' },
+        'junk',
+      ],
+    };
+    expect(parseOffSearch(json)).toEqual([
+      { code: '4056489148739', name: 'Creamy Greek Style Natural Yogurt', brand: 'milbona', quantity: '1kg', nutriscore: 'c' },
+      { code: '5000462416772', name: 'Greek Style Yogurt', brand: 'Tesco', quantity: undefined, nutriscore: undefined },
+    ]);
+    expect(parseOffSearch({ errors: [] })).toEqual([]);
+  });
+
+  it('builds a safe query, local to the device country when known', () => {
+    expect(offSearchQuery('  Greek   yogurt ', 'united-kingdom')).toBe('greek yogurt countries:"en:united-kingdom"');
+    expect(offSearchQuery('M&S "high protein" OR yoghurt: 0%')).toBe('m s high protein or yoghurt 0%');
+    expect(offCountry('en-GB')).toBe('united-kingdom');
+    expect(offCountry('en_US')).toBe('united-states');
+    expect(offCountry('zh-Hans-CN')).toBeUndefined();
+    expect(offCountry('en')).toBeUndefined();
   });
 });
