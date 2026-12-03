@@ -1,7 +1,7 @@
 import * as z from 'zod/v4';
 
 import { CARDIO_ACTIVITIES } from './exercises';
-import { MEALS, type FoodItem, type FoodLogEntry } from './food';
+import { LEVEL_NUTRIENTS, MEALS, type FoodItem, type FoodLogEntry } from './food';
 import type { CardioActivity, Session } from './types';
 
 const StrengthSet = z.object({
@@ -70,6 +70,14 @@ const FoodSchema = z.object({
   unit: z.enum(['g', 'ml']).optional(),
   per: Nutrients,
   parts: z.array(Portion).optional(),
+  rating: z
+    .object({
+      nutriscore: z.enum(['a', 'b', 'c', 'd', 'e']).optional(),
+      nova: z.number().optional(),
+      additives: z.array(z.string()).optional(),
+      levels: z.partialRecord(z.enum(LEVEL_NUTRIENTS), z.enum(['low', 'moderate', 'high'])).optional(),
+    })
+    .optional(),
   usedAt: z.number().optional(),
 });
 const FoodLogSchema = Portion.extend({ id: z.string(), at: z.number(), meal: z.enum(MEALS), itemId: z.string().optional() });

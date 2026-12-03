@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AmountInput, macroLine } from '@/components/food-ui';
+import { AmountInput, RatingCard, macroLine } from '@/components/food-ui';
 import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Field, SectionHeader, Segmented, confirm } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { MEAL_LABELS, MEALS, scale, tidy, type FoodItem, type MealSlot } from '@/lib/food';
+import { MEAL_LABELS, MEALS, scale, tidy, type FoodItem, type FoodRating, type MealSlot } from '@/lib/food';
 import { canScan, lookupBarcode, scanBarcode } from '@/store/barcode';
 import { useGym } from '@/store/gym';
 
@@ -46,6 +46,7 @@ export default function FoodEditor() {
 
   const [form, setForm] = useState<Form>(() => (existing ? toForm(existing) : { ...EMPTY, barcode: params.barcode ?? '' }));
   const [unit, setUnit] = useState<'g' | 'ml'>(existing?.unit ?? 'g');
+  const [rating, setRating] = useState<FoodRating | undefined>(existing?.rating);
   const [basis, setBasis] = useState<'serving' | '100'>('serving');
   const [servings, setServings] = useState<number | null>(1);
   // Arriving from a scan: the product is fetched straight away.
@@ -63,6 +64,7 @@ export default function FoodEditor() {
     }
     setForm(toForm(found.food));
     setUnit(found.food.unit ?? 'g');
+    setRating(found.food.rating);
     setBasis('serving');
     setStatus(found.complete ? { text: 'Found it. Check the numbers against the pack, then save.' } : { text: 'Found it, but there’s no nutrition info. Fill it in from the label.', error: true });
   };
@@ -100,6 +102,7 @@ export default function FoodEditor() {
       servingSize: size > 0 ? size : undefined,
       unit: size > 0 ? unit : undefined,
       per,
+      rating,
       usedAt: existing?.usedAt,
     });
     if (andLog && meal && servings) {
@@ -121,6 +124,8 @@ export default function FoodEditor() {
             {status.text}
           </ThemedText>
         ) : null}
+
+        <RatingCard rating={rating} />
 
         <Card>
           <Field label="Name" value={form.name} onChangeText={set('name')} placeholder="e.g. Chicken breast" />

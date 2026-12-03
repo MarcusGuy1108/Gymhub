@@ -1,21 +1,89 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Spacing } from '@/constants/theme';
-import { describeAmount, entryTotal, tidy, type FoodItem, type Nutrients, type Portion } from '@/lib/food';
+import { Spacing, type ThemeColor } from '@/constants/theme';
+import {
+  NOVA_LABELS,
+  describeAmount,
+  entryTotal,
+  foodScore,
+  tidy,
+  type FoodItem,
+  type FoodRating,
+  type Level,
+  type Nutrients,
+  type Portion,
+} from '@/lib/food';
 import { formatNumber } from '@/lib/format';
 
 import { ThemedText } from './themed-text';
-import { Button, Field, Segmented } from './ui';
+import { Button, Card, Field, Segmented } from './ui';
 
 export function macroLine(n: Nutrients): string {
   const t = tidy(n);
   return `${t.kcal} kcal · P ${formatNumber(t.protein)} g · C ${formatNumber(t.carbs)} g · F ${formatNumber(t.fat)} g`;
 }
 
-/** A food in "My foods": name, brand, serving and calories. */
+const scoreTone = (score: number): ThemeColor => (score >= 50 ? 'success' : score >= 25 ? 'accent' : 'danger');
+const LEVEL_TONE: Record<Level, ThemeColor> = { low: 'success', moderate: 'textSecondary', high: 'danger' };
+const LEVEL_NAMES = { sugars: 'sugar', 'saturated-fat': 'saturated fat', fat: 'fat', salt: 'salt' } as const;
+
+/** How healthy a scanned product is: GymHub's score plus what it's made from. */
+export function RatingCard({ rating }: { rating?: FoodRating }) {
+  if (!rating) return null;
+  const s = foodScore(rating);
+  const levels = Object.entries(rating.levels ?? {}) as [keyof typeof LEVEL_NAMES, Level][];
+  return (
+    <Card>
+      {s ? (
+        <View style={styles.score}>
+          <ThemedText type="title" themeColor={scoreTone(s.score)}>
+            {s.score}
+          </ThemedText>
+          <ThemedText type="heading" themeColor={scoreTone(s.score)}>
+            /100 · {s.label}
+          </ThemedText>
+        </View>
+      ) : (
+        <ThemedText type="small" themeColor="textSecondary">
+          Not enough data for a health score (no Nutri-Score yet).
+        </ThemedText>
+      )}
+      {rating.nutriscore ? <Fact label="Nutrition" value={`Nutri-Score ${rating.nutriscore.toUpperCase()}`} /> : null}
+      {rating.nova ? <Fact label="Processing" value={`${NOVA_LABELS[rating.nova]} (NOVA ${rating.nova})`} /> : null}
+      {rating.additives ? <Fact label="Additives" value={rating.additives.length ? `${rating.additives.length}: ${rating.additives.join(', ')}` : 'None'} /> : null}
+      {levels.length ? (
+        <ThemedText type="small">
+          {levels.map(([k, v], i) => (
+            <ThemedText key={k} type="smallBold" themeColor={LEVEL_TONE[v]}>
+              {i ? ' · ' : ''}
+              {v === 'moderate' ? 'Some' : v === 'high' ? 'High' : 'Low'} {LEVEL_NAMES[k]}
+            </ThemedText>
+          ))}
+        </ThemedText>
+      ) : null}
+      <ThemedText type="caption" themeColor="textSecondary">
+        GymHub’s score from Open Food Facts data: 60% Nutri-Score, 25% processing, 15% additives.
+      </ThemedText>
+    </Card>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <ThemedText type="small">
+      <ThemedText type="small" themeColor="textSecondary">
+        {label}:{' '}
+      </ThemedText>
+      {value}
+    </ThemedText>
+  );
+}
+
+/** A food in "My foods": name, brand, serving, health label and calories. */
 export function FoodRow({ food, onPress, onLongPress, selected }: { food: FoodItem; onPress: () => void; onLongPress?: () => void; selected?: boolean }) {
   const detail = [food.brand, food.parts ? `${food.parts.length} items` : food.serving].filter(Boolean).join(' · ');
+  const s = foodScore(food.rating);
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <View style={styles.flex}>
@@ -25,6 +93,12 @@ export function FoodRow({ food, onPress, onLongPress, selected }: { food: FoodIt
         </ThemedText>
         <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
           {detail}
+          {s ? (
+            <ThemedText type="caption" themeColor={scoreTone(s.score)}>
+              {' · ● '}
+              {s.label}
+            </ThemedText>
+          ) : null}
         </ThemedText>
       </View>
       <ThemedText type="smallBold" themeColor={selected ? 'accent' : 'text'}>
@@ -129,6 +203,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, minHeight: 44 },
   pressed: { opacity: 0.6 },
   amount: { gap: Spacing.two },
+  score: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.one },
   editor: { gap: Spacing.two, paddingBottom: Spacing.two },
   buttons: { flexDirection: 'row', gap: Spacing.two },
 });

@@ -1,4 +1,4 @@
-import { describeAmount, entriesOn, logTime, mealForTime, mealPer, parseOffProduct, shiftDay, startOfDay, totalOf } from '../food';
+import { describeAmount, entriesOn, foodScore, logTime, mealForTime, mealPer, parseOffProduct, shiftDay, startOfDay, totalOf } from '../food';
 
 // Trimmed from real Open Food Facts responses.
 const twix = {
@@ -74,5 +74,36 @@ describe('food diary', () => {
     expect(logTime(day, 'dinner', at(21) + 86_400_000 * 2)).toBe(at(19));
     expect(logTime(day, 'dinner', at(10))).toBe(at(10));
     expect([at(8), at(13), at(16), at(19)].map(mealForTime)).toEqual(['breakfast', 'lunch', 'snacks', 'dinner']);
+  });
+});
+
+describe('health rating', () => {
+  const rated = (extra: object) => parseOffProduct({ status: 1, product: { product_name: 'X', nutriments: { 'energy-kcal_100g': 100 }, ...extra } }, '1')?.food.rating;
+
+  it('reads Nutri-Score, NOVA, additives and nutrient levels', () => {
+    const twix = rated({
+      nutriscore_grade: 'e',
+      nova_group: 4,
+      additives_tags: ['en:e150a', 'en:e322', 'en:e322i', 'en:e407', 'en:e410', 'en:e412', 'en:e471', 'en:e492', 'en:e503'],
+      nutrient_levels: { fat: 'moderate', salt: 'low', 'saturated-fat': 'high', sugars: 'high', bogus: 'high' },
+    });
+    expect(twix).toEqual({
+      nutriscore: 'e',
+      nova: 4,
+      additives: ['E150a', 'E322', 'E407', 'E410', 'E412', 'E471', 'E492', 'E503'],
+      levels: { fat: 'moderate', salt: 'low', 'saturated-fat': 'high', sugars: 'high' },
+    });
+    expect(rated({ nutriscore_grade: 'unknown', nova_group: 9 })).toBeUndefined();
+    expect(rated({ additives_tags: [] })).toEqual({ additives: [] });
+  });
+
+  it('scores 0–100 from Nutri-Score, processing and additives', () => {
+    expect(foodScore({ nutriscore: 'e', nova: 4, additives: ['E150a', 'E322'] })).toEqual({ score: 9, label: 'Bad' }); // Coca-Cola
+    expect(foodScore({ nutriscore: 'a', nova: 3, additives: [] })).toEqual({ score: 88, label: 'Excellent' }); // Weetabix
+    expect(foodScore({ nutriscore: 'b', nova: 1 })).toEqual({ score: 82, label: 'Excellent' });
+    expect(foodScore({ nutriscore: 'c', nova: 3, additives: ['E330'] })).toEqual({ score: 55, label: 'Good' });
+    expect(foodScore({ nutriscore: 'd' })).toEqual({ score: 25, label: 'Poor' });
+    expect(foodScore({ nova: 1, additives: [] })).toBeNull();
+    expect(foodScore(undefined)).toBeNull();
   });
 });

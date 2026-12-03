@@ -26,6 +26,49 @@ export interface Portion {
 /** One ingredient of a custom meal: a copy of the food at the time it was added. */
 export type MealPart = Portion;
 
+export type Level = 'low' | 'moderate' | 'high';
+export const LEVEL_NUTRIENTS = ['sugars', 'saturated-fat', 'fat', 'salt'] as const;
+export type LevelNutrient = (typeof LEVEL_NUTRIENTS)[number];
+
+/** What Open Food Facts knows about how healthy a product is. */
+export interface FoodRating {
+  /** Nutri-Score: a (best) to e */
+  nutriscore?: 'a' | 'b' | 'c' | 'd' | 'e';
+  /** NOVA group: 1 unprocessed … 4 ultra-processed */
+  nova?: number;
+  /** E-numbers, e.g. "E322" */
+  additives?: string[];
+  /** Per-100 g levels (UK traffic-light thresholds) */
+  levels?: Partial<Record<LevelNutrient, Level>>;
+}
+
+export const NOVA_LABELS: Record<number, string> = {
+  1: 'Unprocessed or minimally processed',
+  2: 'Processed culinary ingredient',
+  3: 'Processed',
+  4: 'Ultra-processed',
+};
+
+export type ScoreLabel = 'Excellent' | 'Good' | 'Poor' | 'Bad';
+
+const NUTRI_POINTS = { a: 100, b: 75, c: 50, d: 25, e: 0 };
+const NOVA_POINTS: Record<number, number> = { 1: 100, 2: 80, 3: 50, 4: 0 };
+
+/**
+ * GymHub's 0–100 health score: 60% Nutri-Score, 25% processing (NOVA), 15% additives
+ * (−20 each). Missing parts are left out and the rest re-weighted; without a
+ * Nutri-Score there's no score, as nutrition is the backbone of it.
+ */
+export function foodScore(r?: FoodRating): { score: number; label: ScoreLabel } | null {
+  if (!r?.nutriscore) return null;
+  const parts: [points: number, weight: number][] = [[NUTRI_POINTS[r.nutriscore], 0.6]];
+  if (r.nova && NOVA_POINTS[r.nova] != null) parts.push([NOVA_POINTS[r.nova], 0.25]);
+  if (r.additives) parts.push([Math.max(0, 100 - 20 * r.additives.length), 0.15]);
+  const weight = parts.reduce((a, [, w]) => a + w, 0);
+  const score = Math.round(parts.reduce((a, [p, w]) => a + p * w, 0) / weight);
+  return { score, label: score >= 75 ? 'Excellent' : score >= 50 ? 'Good' : score >= 25 ? 'Poor' : 'Bad' };
+}
+
 /** Something in "My foods": a scanned product, one typed in by hand, or a custom meal (has `parts`). */
 export interface FoodItem {
   id: string;
@@ -40,6 +83,8 @@ export interface FoodItem {
   /** Nutrition for one serving */
   per: Nutrients;
   parts?: MealPart[];
+  /** Health info, for scanned products */
+  rating?: FoodRating;
   usedAt?: number;
 }
 
@@ -144,12 +189,17 @@ const OffResponse = z.object({
       serving_quantity: num,
       serving_quantity_unit: z.string().optional().catch(undefined),
       nutriments: z.record(z.string(), z.unknown()).optional().catch(undefined),
+      nutriscore_grade: z.enum(['a', 'b', 'c', 'd', 'e']).optional().catch(undefined),
+      nova_group: num,
+      additives_tags: z.array(z.string()).optional().catch(undefined),
+      nutrient_levels: z.record(z.string(), z.unknown()).optional().catch(undefined),
     })
     .optional(),
 });
 
 /** Fields to ask Open Food Facts for. */
-export const OFF_FIELDS = 'product_name,product_name_en,generic_name,brands,serving_size,serving_quantity,serving_quantity_unit,nutriments';
+export const OFF_FIELDS =
+  'product_name,product_name_en,generic_name,brands,serving_size,serving_quantity,serving_quantity_unit,nutriments,nutriscore_grade,nova_group,additives_tags,nutrient_levels';
 
 /**
  * Turn an Open Food Facts product response into a food, per serving when the
@@ -184,5 +234,21 @@ export function parseOffProduct(json: unknown, barcode: string): { food: Omit<Fo
   }
   const name = [p.product_name, p.product_name_en, p.generic_name].map((s) => s?.trim()).find(Boolean) ?? 'Unknown product';
   const brand = p.brands?.split(',')[0]?.trim() || undefined;
-  return { food: { name, brand, barcode, serving, servingSize, unit, per: tidy(per) }, complete: kcal100 != null };
+  const food: Omit<FoodItem, 'id'> = { name, brand, barcode, serving, servingSize, unit, per: tidy(per) };
+
+  // Additive tags list sub-types too (e322 and e322i); keep the most general code.
+  const codes = p.additives_tags?.map((t) => t.replace(/^en:e/i, 'E')).filter((c) => /^E\d/.test(c));
+  const levels: FoodRating['levels'] = {};
+  for (const k of LEVEL_NUTRIENTS) {
+    const v = p.nutrient_levels?.[k];
+    if (v === 'low' || v === 'moderate' || v === 'high') levels[k] = v;
+  }
+  const rating: FoodRating = {
+    nutriscore: p.nutriscore_grade,
+    nova: p.nova_group && p.nova_group >= 1 && p.nova_group <= 4 ? Math.round(p.nova_group) : undefined,
+    additives: codes?.filter((c) => !codes.some((o) => o !== c && c.startsWith(o))),
+    levels: Object.keys(levels).length ? levels : undefined,
+  };
+  if (Object.values(rating).some((v) => v !== undefined)) food.rating = rating;
+  return { food, complete: kcal100 != null };
 }

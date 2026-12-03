@@ -14,7 +14,8 @@ const session: Session = {
 };
 
 const per = { kcal: 121, protein: 1.2, carbs: 15, fat: 6.3 };
-const foods: FoodItem[] = [{ id: 'f1', name: 'Twix', barcode: '5000159484695', serving: '1 bar', servingSize: 43.1, unit: 'g', per, usedAt: 5 }];
+const rating = { nutriscore: 'e' as const, nova: 4, additives: ['E322'], levels: { sugars: 'high' as const } };
+const foods: FoodItem[] = [{ id: 'f1', name: 'Twix', barcode: '5000159484695', serving: '1 bar', servingSize: 43.1, unit: 'g', per, rating, usedAt: 5 }];
 const foodLog: FoodLogEntry[] = [{ id: 'l1', at: 3_000, meal: 'snacks', itemId: 'f1', name: 'Twix', serving: '1 bar', servings: 2, per }];
 
 describe('backup', () => {
