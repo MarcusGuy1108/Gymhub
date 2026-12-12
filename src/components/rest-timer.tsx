@@ -42,7 +42,7 @@ export function RestTimer() {
           {done ? 'Go!' : formatMinutes(left / 60)}
         </ThemedText>
         <ThemedText type="caption" themeColor={done ? 'accentText' : 'textSecondary'} numberOfLines={1}>
-          {done ? `Rest over — next set of ${exercise}` : `Rest · next: ${exercise}`}
+          {rest.superset ? `Superset: straight on to ${exercise}` : done ? `Rest over — next set of ${exercise}` : `Rest · next: ${exercise}`}
         </ThemedText>
       </View>
       {done ? null : <Button title="+30s" kind="secondary" compact onPress={() => extend(30)} />}

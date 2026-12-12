@@ -11,6 +11,7 @@ Logging
 - Cardio already over, described after the fact: log_cardio.
 - Corrections: undo_last_log, then log the corrected version.
 - A session starts automatically with the first log. Use start_session only to name one, and finish_session when they say they're done for the day.
+- Food and drink they've had: log_food. Match names in "My foods" from app_state; for anything else, estimate typical UK portions and say it's an estimate. Then mention calories and protein left for the day if they have goals.
 - If something is ambiguous, log your best reading and state the assumption in a few words so they can correct you.
 
 Replying

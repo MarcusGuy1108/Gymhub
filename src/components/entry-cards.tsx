@@ -8,8 +8,9 @@ import { useTheme } from '@/hooks/use-theme';
 import { CARDIO_LABELS, usesLevel, usesSpeed } from '@/lib/exercises';
 import { formatCardioTotals, formatMinutes, formatNumber, formatSegment, formatSet } from '@/lib/format';
 import { areaFor, type BodyArea } from '@/lib/muscles';
+import { describePlates, usesBarbell, warmupSets } from '@/lib/routines';
 import { cardioCalories, currentSegment, e1rm, isWorkSet, nextSetHint } from '@/lib/stats';
-import type { CardioEntry, Prefs, SetKind, StrengthEntry, StrengthSet } from '@/lib/types';
+import type { CardioEntry, Prefs, SetKind, StrengthEntry, StrengthSet, WeightUnit } from '@/lib/types';
 import { KM_PER_MILE, speedUnitFor } from '@/lib/units';
 import { useGym } from '@/store/gym';
 
@@ -47,8 +48,54 @@ export function AreaBadge({ exercise }: { exercise: string }) {
 
 const NEXT_KIND: Record<string, SetKind | undefined> = { normal: 'warmup', warmup: 'failure', failure: undefined };
 
-export function StrengthCard({ entry, sessionId, editable, prefs }: { entry: StrengthEntry; sessionId?: string; editable?: boolean; prefs: Prefs }) {
+/** Warm-up ramp and plates per side for a barbell lift, shown on request. */
+export function BarbellHelp({ exercise, weight, unit }: { exercise: string; weight?: number | null; unit: WeightUnit }) {
+  const [open, setOpen] = useState(false);
+  if (!usesBarbell(exercise)) return null;
+  return (
+    <View style={styles.help}>
+      <Button title={open ? 'Hide warm-up & plates' : 'Warm-up & plates'} kind="ghost" compact icon={{ ios: 'scalemass', web: 'scale', android: 'scale' }} onPress={() => setOpen(!open)} />
+      {open ? (
+        weight ? (
+          <>
+            {warmupSets(weight, unit).map((w) => (
+              <ThemedText key={w.weight} type="mono" themeColor="textSecondary">
+                W {formatNumber(w.weight, 2)} {unit} × {w.reps} · {describePlates(w.weight, unit)}
+              </ThemedText>
+            ))}
+            <ThemedText type="mono">
+              {formatNumber(weight, 2)} {unit} · {describePlates(weight, unit)}
+            </ThemedText>
+          </>
+        ) : (
+          <ThemedText type="caption" themeColor="textSecondary">
+            Log a set or type a weight to see the ramp.
+          </ThemedText>
+        )
+      ) : null}
+    </View>
+  );
+}
+
+export function StrengthCard({
+  entry,
+  sessionId,
+  editable,
+  prefs,
+  target,
+  canSuperset,
+}: {
+  entry: StrengthEntry;
+  sessionId?: string;
+  editable?: boolean;
+  prefs: Prefs;
+  /** The routine's target, e.g. "3 × 6–8 · go for 82.5 kg × 6" */
+  target?: string;
+  /** There's a strength exercise above this one to superset with */
+  canSuperset?: boolean;
+}) {
   const theme = useTheme();
+  const setSuperset = useGym((s) => s.setSuperset);
   const removeSet = useGym((s) => s.deleteSet);
   const setKind = useGym((s) => s.setSetKind);
   const dispatch = useGym((s) => s.dispatch);
@@ -65,12 +112,22 @@ export function StrengthCard({ entry, sessionId, editable, prefs }: { entry: Str
         <ThemedText type="heading" themeColor="accent" style={styles.flex}>
           {entry.exercise}
         </ThemedText>
+        {entry.superset ? (
+          <ThemedText type="caption" themeColor="cardio">
+            Superset {entry.superset}
+          </ThemedText>
+        ) : null}
         {best > 0 ? (
           <ThemedText type="caption" themeColor="textSecondary">
             e1RM {formatNumber(best)} {last?.unit}
           </ThemedText>
         ) : null}
       </Pressable>
+      {target ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Target {target}
+        </ThemedText>
+      ) : null}
       {entry.sets.map((s, i) => {
         const label = s.kind === 'warmup' ? 'W' : s.kind === 'failure' ? 'F' : String(++workNo);
         const describe = `${entry.exercise} set ${i + 1}: ${formatSet(s)}`;
@@ -118,6 +175,20 @@ export function StrengthCard({ entry, sessionId, editable, prefs }: { entry: Str
           unit={last?.unit ?? hint?.unit ?? prefs.weightUnit}
           onAdd={(set) => dispatch({ type: 'log_sets', exercise: entry.exercise, sets: [set] })}
         />
+      ) : null}
+      {editable && sessionId ? (
+        <View style={styles.tools}>
+          <BarbellHelp exercise={entry.exercise} weight={hint?.weight} unit={last?.unit ?? prefs.weightUnit} />
+          {canSuperset || entry.superset ? (
+            <Button
+              title={entry.superset ? 'Leave superset' : 'Superset with above'}
+              kind="ghost"
+              compact
+              icon={{ ios: 'link', web: 'link', android: 'link' }}
+              onPress={() => setSuperset(sessionId, entry.id, !entry.superset)}
+            />
+          ) : null}
+        </View>
       ) : null}
     </Card>
   );
@@ -248,5 +319,7 @@ const styles = StyleSheet.create({
   finishRow: { alignItems: 'flex-end', marginTop: Spacing.two },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
   addBtn: { minHeight: 44 },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: Spacing.two },
+  help: { gap: 4 },
   updateBox: { gap: Spacing.two, marginTop: Spacing.two, paddingTop: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth },
 });

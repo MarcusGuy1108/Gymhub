@@ -12,6 +12,7 @@ import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { MEALS, MEAL_LABELS, entriesOn, mealPer, shiftDay, startOfDay, tidy, totalOf, type FoodLogEntry, type MealSlot } from '@/lib/food';
 import { formatDate, formatNumber } from '@/lib/format';
+import { caloriesBurned } from '@/lib/stats';
 import { useGym } from '@/store/gym';
 
 export default function FoodScreen() {
@@ -40,7 +41,7 @@ export default function FoodScreen() {
         <Button title="›" kind="secondary" compact disabled={day >= today} onPress={() => setPicked(shiftDay(day, 1) >= today ? null : shiftDay(day, 1))} />
       </View>
 
-      <Summary entries={entries} />
+      <Summary entries={entries} day={day} />
 
       {MEALS.map((meal) => (
         <MealSection key={meal} meal={meal} day={day} entries={entries.filter((e) => e.meal === meal)} onAdd={() => add(meal)} />
@@ -49,11 +50,15 @@ export default function FoodScreen() {
   );
 }
 
-function Summary({ entries }: { entries: FoodLogEntry[] }) {
+function Summary({ entries, day }: { entries: FoodLogEntry[]; day: number }) {
   const theme = useTheme();
-  const goal = useGym((s) => s.prefs.kcalGoal);
+  const prefs = useGym((s) => s.prefs);
+  const sessions = useGym((s) => s.sessions);
+  const goal = prefs.kcalGoal;
   const t = tidy(totalOf(entries));
   const left = goal ? goal - t.kcal : 0;
+  const burned = useMemo(() => caloriesBurned(sessions, day, shiftDay(day, 1), prefs.bodyWeightKg), [sessions, day, prefs.bodyWeightKg]);
+  const protein = prefs.proteinGoal;
   return (
     <Card>
       <View style={styles.kcalRow}>
@@ -74,8 +79,18 @@ function Summary({ entries }: { entries: FoodLogEntry[] }) {
           Set a daily calorie goal in Settings →
         </ThemedText>
       )}
+      {burned ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Cardio burned ≈{formatNumber(burned)} kcal · net {formatNumber(t.kcal - burned)} kcal
+        </ThemedText>
+      ) : null}
+      {protein ? (
+        <View style={[styles.track, { backgroundColor: theme.backgroundElement }]}>
+          <View style={[styles.fill, { width: `${Math.min(100, (t.protein / protein) * 100)}%`, backgroundColor: theme.success }]} />
+        </View>
+      ) : null}
       <View style={styles.grid}>
-        <Stat label="Protein (g)" value={formatNumber(t.protein)} />
+        <Stat label={protein ? `Protein (of ${protein} g)` : 'Protein (g)'} value={formatNumber(t.protein)} />
         <Stat label="Carbs (g)" value={formatNumber(t.carbs)} />
         <Stat label="Fat (g)" value={formatNumber(t.fat)} />
       </View>

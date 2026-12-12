@@ -267,3 +267,13 @@ export function nextSetHint(
   const match = prev?.[Math.min(workDone, prev.length - 1)];
   return match ? { weight: match.weight, reps: match.reps, unit: match.unit } : undefined;
 }
+
+/** Estimated cardio calories burned in sessions started between `from` and `to`. */
+export function caloriesBurned(sessions: Session[], from: number, to: number, bodyKg: number): number {
+  let kcal = 0;
+  for (const s of sessions) {
+    if (s.startedAt < from || s.startedAt >= to) continue;
+    for (const e of s.entries) if (e.kind === 'cardio') kcal += cardioCalories(e, bodyKg) ?? 0;
+  }
+  return Math.round(kcal);
+}

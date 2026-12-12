@@ -4,8 +4,10 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { BackgroundStyle } from '@/lib/backgrounds';
+import { applyFoodAction } from '@/lib/food-log';
 import { logTime, portionOf, startOfDay, type FoodItem, type FoodLogEntry, type MealSlot, type Portion } from '@/lib/food';
 import { uid } from '@/lib/id';
+import { supersetNext, type Routine } from '@/lib/routines';
 import type { Prefs, Session, SetKind, WorkoutState } from '@/lib/types';
 import {
   activeSession,
@@ -15,6 +17,7 @@ import {
   deleteSet,
   renameSession,
   setSessionTimes,
+  setSuperset,
   setSetKind,
   type ApplyResult,
   type CoachAction,
@@ -47,6 +50,8 @@ export interface ChatMessage {
 interface UndoStep {
   activeSessionId: string | null;
   before: { id: string; session: Session | null }[];
+  /** The diary before a food log, when that's what changed */
+  foodLog?: FoodLogEntry[];
 }
 
 interface GymState extends WorkoutState {
@@ -63,12 +68,13 @@ interface GymState extends WorkoutState {
   /** Rest timer length in seconds after each set; 0 turns it off */
   restSeconds: number;
   /** When the current rest ends (ms epoch), and what it's for */
-  rest: { until: number; exercise: string } | null;
+  rest: { until: number; exercise: string; superset?: boolean } | null;
   /** Short-lived celebration, e.g. a new PB */
   toast: { text: string; at: number } | null;
   /** "My foods": scanned, typed-in and custom meals, most recently used first */
   foods: FoodItem[];
   foodLog: FoodLogEntry[];
+  routines: Routine[];
 
   dispatch: (action: CoachAction, now?: number) => ApplyResult;
   undo: () => string;
@@ -78,6 +84,11 @@ interface GymState extends WorkoutState {
   renameSession: (sessionId: string, title: string) => void;
   setSetKind: (sessionId: string, entryId: string, setId: string, kind: SetKind | undefined) => void;
   setSessionTimes: (sessionId: string, startedAt: number, endedAt: number | null) => void;
+  /** Join an exercise to the superset of the one above it, or take it out */
+  setSuperset: (sessionId: string, entryId: string, on: boolean) => void;
+  saveRoutine: (routine: Omit<Routine, 'id'> & { id?: string }) => Routine;
+  deleteRoutine: (id: string) => void;
+  startRoutine: (routine: Routine) => void;
   /** Merge sessions from a backup or another app; returns how many were new */
   importSessions: (incoming: Session[]) => number;
   setRestSeconds: (s: number) => void;
@@ -157,8 +168,18 @@ export const useGym = create<GymState>()(
         toast: null,
         foods: [],
         foodLog: [],
+        routines: [],
 
         dispatch: (action, now = Date.now()) => {
+          if (action.type === 'log_food') {
+            const s = get();
+            const r = applyFoodAction(s, action, { now, prefs: s.prefs });
+            if (r.ok) {
+              const step: UndoStep = { activeSessionId: s.activeSessionId, before: [], foodLog: s.foodLog };
+              set({ foodLog: r.foodLog, foods: r.foods, undoStack: [...s.undoStack, step].slice(-30) });
+            }
+            return { state: workout(s), ok: r.ok, message: r.message, chip: r.chip };
+          }
           // Stamp the strap's live reading onto cardio updates that don't carry one.
           const bpm = liveHeartRate(now);
           if (bpm && action.type === 'cardio_update' && action.heartRate == null) action = { ...action, heartRate: bpm };
@@ -167,7 +188,10 @@ export const useGym = create<GymState>()(
           commit(result.state);
           if (result.highlight) set({ toast: { text: result.highlight, at: now } });
           if (action.type === 'log_sets' && get().restSeconds > 0 && action.sets.some((s) => s.kind !== 'warmup')) {
-            set({ rest: { until: now + get().restSeconds * 1000, exercise: action.exercise } });
+            const session = activeSession(get());
+            // Mid-superset there's no rest: go straight to the next exercise.
+            const next = session && supersetNext(session, action.exercise);
+            set({ rest: next ? { until: now, exercise: next, superset: true } : { until: now + get().restSeconds * 1000, exercise: action.exercise } });
           }
           return result;
         },
@@ -175,6 +199,10 @@ export const useGym = create<GymState>()(
         undo: () => {
           const step = get().undoStack.at(-1);
           if (!step) return 'Nothing to undo.';
+          if (step.foodLog) {
+            set({ foodLog: step.foodLog, undoStack: get().undoStack.slice(0, -1) });
+            return 'Undone: took that food back off the diary.';
+          }
           let sessions = [...get().sessions];
           for (const { id, session } of step.before) {
             const idx = sessions.findIndex((s) => s.id === id);
@@ -194,6 +222,17 @@ export const useGym = create<GymState>()(
         renameSession: (sessionId, title) => commit(renameSession(workout(get()), sessionId, title)),
         setSetKind: (sessionId, entryId, setId, kind) => commit(setSetKind(workout(get()), sessionId, entryId, setId, kind)),
         setSessionTimes: (sessionId, startedAt, endedAt) => commit(setSessionTimes(workout(get()), sessionId, startedAt, endedAt)),
+        setSuperset: (sessionId, entryId, on) => commit(setSuperset(workout(get()), sessionId, entryId, on)),
+        saveRoutine: (routine) => {
+          const saved: Routine = { ...routine, id: routine.id ?? uid() };
+          set({ routines: [saved, ...get().routines.filter((r) => r.id !== saved.id)] });
+          return saved;
+        },
+        deleteRoutine: (id) => set({ routines: get().routines.filter((r) => r.id !== id) }),
+        startRoutine: (routine) => {
+          get().dispatch({ type: 'start_session', title: routine.name, plan: routine.exercises });
+          set({ routines: get().routines.map((r) => (r.id === routine.id ? { ...r, usedAt: Date.now() } : r)) });
+        },
         importSessions: (incoming) => {
           const existing = get().sessions;
           // Skip anything already here: same id, or same title starting within a minute.
@@ -260,7 +299,7 @@ export const useGym = create<GymState>()(
         setSpeakReplies: (speakReplies) => set({ speakReplies }),
         setHeartRateMonitor: (heartRateMonitor) => set({ heartRateMonitor }),
         resetAll: () =>
-          set({ sessions: [], activeSessionId: null, chat: [], apiMessages: [], undoStack: [], prefs: DEFAULT_PREFS, foods: [], foodLog: [] }),
+          set({ sessions: [], activeSessionId: null, chat: [], apiMessages: [], undoStack: [], prefs: DEFAULT_PREFS, foods: [], foodLog: [], routines: [] }),
       };
     },
     {
@@ -280,6 +319,7 @@ export const useGym = create<GymState>()(
         background: s.background,
         foods: s.foods,
         foodLog: s.foodLog,
+        routines: s.routines,
         chat: s.chat,
         apiMessages: s.apiMessages,
       }),

@@ -1,7 +1,10 @@
 import { CARDIO_ACTIVITIES, CARDIO_LABELS } from '@/lib/exercises';
+import { MEALS, MEAL_LABELS, describeAmount, entriesOn, shiftDay, startOfDay, type FoodItem, type FoodLogEntry } from '@/lib/food';
+import { dayTotals } from '@/lib/food-log';
+import { planLine } from '@/lib/routines';
 import { formatCardioTotals, formatDate, formatDuration, formatMinutes, formatSegment, formatSet, formatTime } from '@/lib/format';
 import { MUSCLE_LABELS, MUSCLES, setsPerMuscle, weeklyAlerts } from '@/lib/muscles';
-import { cardioCalories, cardioHistory, exerciseHistory, maxIncline, maxSpeed, sessionDurationMin, sessionPRs, summarizeSession, topSet } from '@/lib/stats';
+import { caloriesBurned, cardioCalories, cardioHistory, exerciseHistory, maxIncline, maxSpeed, sessionDurationMin, sessionPRs, summarizeSession, topSet } from '@/lib/stats';
 import type { CardioActivity, Prefs, Session, WorkoutState } from '@/lib/types';
 import { activeSession } from '@/lib/workout';
 import { liveHeartRate } from '@/store/heart-rate';
@@ -73,7 +76,26 @@ export function sessionReport(state: WorkoutState, session: Session, prefs: Pref
  * Snapshot of the user's log that rides along with each message, so Claude
  * always sees current state without extra tool calls.
  */
-export function buildAppState(state: WorkoutState, prefs: Prefs, now = Date.now(), recentCount = 6): string {
+function foodLines(foods: FoodItem[], log: FoodLogEntry[], state: WorkoutState, prefs: Prefs, now: number, limit: number): string[] {
+  const day = startOfDay(now);
+  const today = entriesOn(log, day);
+  const burned = caloriesBurned(state.sessions, day, shiftDay(day, 1), prefs.bodyWeightKg);
+  const lines = [`Food today: ${dayTotals(today, prefs)}${burned ? `; cardio burned ≈${burned} kcal` : ''}.`];
+  for (const meal of MEALS) {
+    const items = today.filter((e) => e.meal === meal);
+    if (items.length) lines.push(`  ${MEAL_LABELS[meal]}: ${items.map((e) => `${e.name} (${describeAmount(e)})`).join(', ')}`);
+  }
+  const mine = [...foods].sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0)).slice(0, limit);
+  if (mine.length) lines.push(`My foods: ${mine.map((f) => `${f.name} (${f.serving}, ${Math.round(f.per.kcal)} kcal)`).join('; ')}.`);
+  return lines;
+}
+
+export function buildAppState(
+  state: WorkoutState & { foods?: FoodItem[]; foodLog?: FoodLogEntry[] },
+  prefs: Prefs,
+  now = Date.now(),
+  recentCount = 6,
+): string {
   const speed = prefs.distanceUnit === 'mi' ? 'mph' : 'km/h';
   const lines: string[] = [
     `Now: ${formatDate(now)}, ${formatTime(now)}`,
@@ -88,10 +110,15 @@ export function buildAppState(state: WorkoutState, prefs: Prefs, now = Date.now(
     );
     const body = describeSession(active, prefs, true);
     lines.push(...(body.length ? body : ['- nothing logged yet']));
+    if (active.plan?.length) {
+      lines.push('Routine plan (targets use double progression; suggest these):');
+      for (const p of active.plan) lines.push(`  ${p.exercise}: ${planLine(state.sessions, p, prefs.weightUnit, active.id).text}`);
+    }
   } else {
     lines.push('No active session (one starts automatically when something is logged).');
   }
   lines.push(muscleLine(state.sessions, now));
+  if (state.foodLog) lines.push(...foodLines(state.foods ?? [], state.foodLog, state, prefs, now, recentCount * 5));
   for (const a of weeklyAlerts(state.sessions, now)) lines.push(`Note: ${a.text}`);
   const recent = state.sessions.filter((s) => s.id !== active?.id).slice(0, recentCount);
   if (recent.length) {

@@ -23,6 +23,8 @@ export interface StrengthEntry {
   sets: StrengthSet[];
   notes?: string;
   startedAt: number;
+  /** Exercises sharing a letter are done back to back as a superset */
+  superset?: string;
 }
 
 export type CardioActivity =
@@ -77,6 +79,18 @@ export interface Session {
   endedAt: number | null;
   entries: Entry[];
   notes?: string;
+  /** Exercises planned by the routine the session was started from */
+  plan?: RoutineExercise[];
+}
+
+/** One exercise in a routine, with its target sets and rep range. */
+export interface RoutineExercise {
+  exercise: string;
+  sets: number;
+  repsMin: number;
+  repsMax: number;
+  /** Exercises sharing a letter are done back to back as a superset */
+  superset?: string;
 }
 
 export interface Prefs {
@@ -86,6 +100,8 @@ export interface Prefs {
   bodyWeightKg: number;
   /** Daily calorie target for the Food tab */
   kcalGoal?: number;
+  /** Daily protein target in grams */
+  proteinGoal?: number;
 }
 
 export interface WorkoutState {

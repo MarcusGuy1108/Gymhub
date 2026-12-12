@@ -1,6 +1,8 @@
 import { CARDIO_LABELS, canonicalExercise, sameExercise } from './exercises';
+import type { FoodAction } from './food-log';
 import { formatCardioTotals, formatDate, formatDuration, formatMinutes, formatSegmentSettings, formatSet } from './format';
 import { uid } from './id';
+import { nextGroupLetter } from './routines';
 import {
   bestE1rm,
   bestWeight,
@@ -21,6 +23,7 @@ import type {
   CardioSegment,
   DistanceUnit,
   Prefs,
+  RoutineExercise,
   Session,
   SetKind,
   SpeedUnit,
@@ -48,7 +51,7 @@ export interface IntervalInput {
 }
 
 export type CoachAction =
-  | { type: 'start_session'; title?: string }
+  | { type: 'start_session'; title?: string; plan?: RoutineExercise[] }
   | { type: 'log_sets'; exercise: string; sets: SetInput[]; notes?: string }
   | {
       type: 'cardio_update';
@@ -78,10 +81,11 @@ export type CoachAction =
       avgHeartRate?: number;
       notes?: string;
     }
-  | { type: 'finish_session'; notes?: string };
+  | { type: 'finish_session'; notes?: string }
+  | FoodAction;
 
 export interface LogChip {
-  kind: 'strength' | 'cardio' | 'session';
+  kind: 'strength' | 'cardio' | 'session' | 'food';
   text: string;
 }
 
@@ -389,6 +393,15 @@ function logCardio(state: WorkoutState, a: Extract<CoachAction, { type: 'log_car
 
 function startSession(state: WorkoutState, a: Extract<CoachAction, { type: 'start_session' }>, ctx: ApplyContext): ApplyResult {
   const ensured = ensureSession(state, ctx.now, a.title);
+  if (a.plan?.length) {
+    const planned = { ...ensured.session, plan: a.plan, ...(a.title?.trim() ? { title: a.title.trim() } : {}) };
+    return {
+      state: replaceSession(ensured.state, planned),
+      ok: true,
+      message: `Started "${planned.title}": ${a.plan.map((p) => p.exercise).join(', ')}.`,
+      chip: { kind: 'session', text: `Started ${planned.title}` },
+    };
+  }
   if (!ensured.started && a.title?.trim()) {
     const renamed = { ...ensured.session, title: a.title.trim() };
     return {
@@ -439,6 +452,9 @@ export function applyAction(state: WorkoutState, action: CoachAction, ctx: Apply
       return logCardio(state, action, ctx);
     case 'finish_session':
       return finishSession(state, action, ctx);
+    case 'log_food':
+      // Food lives in the diary, not the workout log; the store applies it with applyFoodAction.
+      return { state, ok: false, message: 'Food is logged to the diary.' };
   }
 }
 
@@ -472,6 +488,26 @@ export function setSetKind(state: WorkoutState, sessionId: string, entryId: stri
 export function setSessionTimes(state: WorkoutState, sessionId: string, startedAt: number, endedAt: number | null): WorkoutState {
   if (endedAt != null && endedAt < startedAt) return state;
   return mapSession(state, sessionId, (s) => ({ ...s, startedAt, endedAt }));
+}
+
+/** Join an exercise to the superset of the strength exercise before it, or take it out. */
+export function setSuperset(state: WorkoutState, sessionId: string, entryId: string, on: boolean): WorkoutState {
+  return mapSession(state, sessionId, (s) => {
+    const strength = s.entries.filter((e): e is StrengthEntry => e.kind === 'strength');
+    const i = strength.findIndex((e) => e.id === entryId);
+    if (i < 0) return s;
+    let letter: string | undefined;
+    const prev = strength[i - 1];
+    if (on && prev) letter = prev.superset ?? nextGroupLetter(strength.map((e) => e.superset));
+    return {
+      ...s,
+      entries: s.entries.map((e) => {
+        if (e.id === entryId && e.kind === 'strength') return { ...e, superset: on ? letter : undefined };
+        if (on && prev && e.id === prev.id && e.kind === 'strength') return { ...e, superset: letter };
+        return e;
+      }),
+    };
+  });
 }
 
 export function renameSession(state: WorkoutState, sessionId: string, title: string): WorkoutState {

@@ -4,6 +4,8 @@
  * fancier is left to Claude.
  */
 import { findCardioActivity, findExercise } from './exercises';
+import type { MealSlot } from './food';
+import type { FoodInput } from './food-log';
 import type { CardioActivity, DistanceUnit, Prefs, SpeedUnit, WeightUnit } from './types';
 import type { CoachAction, SetInput } from './workout';
 
@@ -395,11 +397,38 @@ function looksLikeCardio(clause: string, ctx: ParseContext): boolean {
   return false;
 }
 
+const FOOD_RE = /^\s*(?:i\s+)?(?:just\s+)?(?:had|ate|eaten|eating|drank|drink|having|log(?:ged)?\s+(?:food|meal))\b\s*:?(.*)$/;
+const MEAL_RE = /\b(?:for|at|with)\s+(breakfast|brekkie|lunch|dinner|tea|supper|snacks?)\b/;
+const MEAL_WORD: Record<string, MealSlot> = { breakfast: 'breakfast', brekkie: 'breakfast', lunch: 'lunch', dinner: 'dinner', tea: 'dinner', supper: 'dinner', snack: 'snacks', snacks: 'snacks' };
+
+/** "had 2 eggs and 200g of chicken for lunch" → food items. Nutrition comes from the user's own foods. */
+export function parseFood(norm: string): { items: FoodInput[]; meal?: MealSlot } | null {
+  const m = norm.match(FOOD_RE);
+  if (!m) return null;
+  let rest = m[1];
+  const meal = rest.match(MEAL_RE);
+  if (meal) rest = rest.replace(MEAL_RE, ' ');
+  const items: FoodInput[] = [];
+  for (const piece of rest.split(/,|\band\b|\bplus\b|&|\+/)) {
+    const p = piece.trim().replace(/^(?:an?|some|one)\s+/, '');
+    if (!p) continue;
+    const q = p.match(/^(\d+(?:\.\d+)?)\s*(g|grams?|ml)?\b\s*(?:x\s+)?(?:of\s+)?(.+)$/);
+    if (q && q[3].trim()) items.push(q[2] ? { name: q[3].trim(), grams: Number(q[1]) } : { name: q[3].trim(), servings: Number(q[1]) });
+    else items.push({ name: p });
+  }
+  return items.length ? { items, ...(meal ? { meal: MEAL_WORD[meal[1]] } : {}) } : null;
+}
+
 export function parseMessage(text: string, ctx: ParseContext): ParseResult {
   const norm = normalize(text);
   const result: ParseResult = { actions: [], undo: false, unparsed: [] };
   if (UNDO_RE.test(norm)) {
     result.undo = true;
+    return result;
+  }
+  const food = parseFood(norm);
+  if (food) {
+    result.actions.push({ type: 'log_food', ...food });
     return result;
   }
 

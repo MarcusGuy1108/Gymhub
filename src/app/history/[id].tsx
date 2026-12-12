@@ -124,6 +124,14 @@ export default function SessionDetail() {
 
         <EditTimes session={session} />
 
+        {session.entries.some((e) => e.kind === 'strength') ? (
+          <Button
+            title="Save as routine"
+            kind="secondary"
+            icon={{ ios: 'list.bullet.rectangle', web: 'list_alt', android: 'list_alt' }}
+            onPress={() => router.push({ pathname: '/workout/routine', params: { fromSession: session.id } })}
+          />
+        ) : null}
         <Button
           title="Share with an AI"
           kind="secondary"

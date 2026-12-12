@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { sendToCoach } from '@/coach';
-import { AddSetRow, AreaBadge, CardioCard, StrengthCard } from '@/components/entry-cards';
+import { AddSetRow, AreaBadge, BarbellHelp, CardioCard, StrengthCard } from '@/components/entry-cards';
 import { MuscleMap } from '@/components/muscle-map';
 import { CardioPicker, ExercisePicker } from '@/components/pickers';
 import { RestTimer } from '@/components/rest-timer';
@@ -15,9 +15,11 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDate, formatDuration, formatMinutes, formatVolume } from '@/lib/format';
+import { sameExercise } from '@/lib/exercises';
 import { sessionAlerts, setsPerMuscle, weeklyAlerts, type MuscleAlert } from '@/lib/muscles';
+import { describeTarget, planLine, type Routine } from '@/lib/routines';
 import { nextSetHint, sessionDurationMin, summarizeSession } from '@/lib/stats';
-import type { Session } from '@/lib/types';
+import type { RoutineExercise, Session } from '@/lib/types';
 import { useActiveSession, useGym } from '@/store/gym';
 
 const QUICK_STARTS = ['Push day', 'Pull day', 'Leg day', 'Upper body', 'Cardio'];
@@ -105,6 +107,7 @@ function StartWorkout({ last }: { last?: Session }) {
           ))}
         </View>
       </Card>
+      <Routines />
       {last ? (
         <>
           <SectionHeader title="Last workout" />
@@ -119,6 +122,38 @@ function StartWorkout({ last }: { last?: Session }) {
       ) : null}
       <ThisWeek />
     </View>
+  );
+}
+
+function Routines() {
+  const routines = useGym((s) => s.routines);
+  const startRoutine = useGym((s) => s.startRoutine);
+  const sorted = useMemo(() => [...routines].sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0)), [routines]);
+  const edit = (r?: Routine) => router.push({ pathname: '/workout/routine', params: r ? { id: r.id } : {} });
+  return (
+    <>
+      <SectionHeader title="Routines" right={<Button title="New" kind="ghost" compact icon={{ ios: 'plus', web: 'add', android: 'add' }} onPress={() => edit()} />} />
+      {sorted.length ? (
+        sorted.map((r) => (
+          <Card key={r.id}>
+            <View style={styles.row}>
+              <ThemedText type="heading" style={styles.flex}>
+                {r.name}
+              </ThemedText>
+              <Button title="Edit" kind="ghost" compact onPress={() => edit(r)} />
+              <Button title="Start" compact icon={{ ios: 'play.fill', web: 'play_arrow', android: 'play_arrow' }} onPress={() => startRoutine(r)} />
+            </View>
+            <ThemedText type="small" themeColor="textSecondary">
+              {r.exercises.map((e) => `${e.exercise} ${describeTarget(e)}`).join(' · ')}
+            </ThemedText>
+          </Card>
+        ))
+      ) : (
+        <ThemedText type="small" themeColor="textSecondary">
+          Save a workout as a routine (from History, or New) to start it in one tap with targets that go up as you get stronger.
+        </ThemedText>
+      )}
+    </>
   );
 }
 
@@ -145,7 +180,13 @@ function ActiveWorkout({ session }: { session: Session }) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [title, setTitle] = useState(session.title);
 
+  const sessions = useGym((s) => s.sessions);
   const hasPending = pending && !session.entries.some((e) => e.kind === 'strength' && e.exercise.toLowerCase() === pending.toLowerCase());
+  const upNext = (session.plan ?? []).filter((p) => !session.entries.some((e) => e.kind === 'strength' && sameExercise(e.exercise, p.exercise)));
+  const targetFor = (exercise: string) => {
+    const p = planFor(session, exercise);
+    return p ? planLine(sessions, p, prefs.weightUnit, session.id).text : undefined;
+  };
   const alerts = useMemo(() => sessionAlerts(session), [session]);
   const askCoach = () => {
     sendToCoach('Look at my workout so far and give me 2–3 quick pointers: what’s going well, what to do next, and anything to watch out for.');
@@ -203,13 +244,26 @@ function ActiveWorkout({ session }: { session: Session }) {
         </ThemedText>
       ) : null}
 
-      {session.entries.map((e) =>
+      {session.entries.map((e, i) =>
         e.kind === 'strength' ? (
-          <StrengthCard key={e.id} entry={e} sessionId={session.id} editable prefs={prefs} />
+          <StrengthCard
+            key={e.id}
+            entry={e}
+            sessionId={session.id}
+            editable
+            prefs={prefs}
+            target={targetFor(e.exercise)}
+            canSuperset={session.entries.slice(0, i).some((x) => x.kind === 'strength')}
+          />
         ) : (
           <CardioCard key={e.id} entry={e} sessionId={session.id} editable prefs={prefs} />
         ),
       )}
+
+      {upNext.length ? <SectionHeader title={`Up next · ${upNext.length} left`} /> : null}
+      {upNext.map((p) => (
+        <PlannedExercise key={p.exercise} plan={p} session={session} />
+      ))}
 
       {hasPending ? <PendingExercise name={pending} sessionId={session.id} unit={prefs.weightUnit} onCancel={() => setPending(null)} /> : null}
 
@@ -226,6 +280,32 @@ function ActiveWorkout({ session }: { session: Session }) {
       <ExercisePicker visible={pickExercise} onClose={() => setPickExercise(false)} onPick={setPending} />
       <CardioPicker visible={pickCardio} onClose={() => setPickCardio(false)} />
     </View>
+  );
+}
+
+function planFor(session: Session, exercise: string): RoutineExercise | undefined {
+  return session.plan?.find((p) => sameExercise(p.exercise, exercise));
+}
+
+function PlannedExercise({ plan, session }: { plan: RoutineExercise; session: Session }) {
+  const dispatch = useGym((s) => s.dispatch);
+  const sessions = useGym((s) => s.sessions);
+  const unit = useGym((s) => s.prefs.weightUnit);
+  const { text, target } = useMemo(() => planLine(sessions, plan, unit, session.id), [sessions, plan, unit, session.id]);
+  return (
+    <Card>
+      <View style={styles.row}>
+        <AreaBadge exercise={plan.exercise} />
+        <ThemedText type="heading" style={styles.flex}>
+          {plan.exercise}
+        </ThemedText>
+      </View>
+      <ThemedText type="small" themeColor="textSecondary">
+        {text}
+      </ThemedText>
+      <AddSetRow hint={target} unit={target?.unit ?? unit} onAdd={(set) => dispatch({ type: 'log_sets', exercise: plan.exercise, sets: [set] })} />
+      <BarbellHelp exercise={plan.exercise} weight={target?.weight} unit={unit} />
+    </Card>
   );
 }
 

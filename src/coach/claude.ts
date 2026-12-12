@@ -4,6 +4,7 @@ import type { BetaMessage, BetaMessageParam } from '@anthropic-ai/sdk/resources/
 import * as z from 'zod/v4';
 
 import { CARDIO_ACTIVITIES } from '@/lib/exercises';
+import { MEALS } from '@/lib/food';
 import type { CardioActivity } from '@/lib/types';
 import type { ApplyResult, CoachAction, LogChip } from '@/lib/workout';
 import type { ModelId } from '@/store/gym';
@@ -139,6 +140,28 @@ function buildTools(env: CoachEnv, out: TurnLog) {
           avgHeartRate: i.avg_heart_rate,
           notes: i.notes,
         }),
+    }),
+    betaZodTool({
+      name: 'log_food',
+      description:
+        'Record food or drink the user has had in their food diary. One item per food. Use the exact name from "My foods" in app_state when it matches; otherwise give your best estimate of kcal and macros for the whole amount they had.',
+      inputSchema: z.object({
+        items: z
+          .array(
+            z.object({
+              name: z.string().describe('Food name, e.g. "Chicken wrap"'),
+              servings: z.number().optional().describe('Number of servings (default 1)'),
+              grams: z.number().optional().describe('Amount in g or ml, if they said one'),
+              kcal: z.number().optional().describe('Estimate for the whole amount, for foods not in My foods'),
+              protein: z.number().optional(),
+              carbs: z.number().optional(),
+              fat: z.number().optional(),
+            }),
+          )
+          .min(1),
+        meal: z.enum(MEALS).optional().describe('Defaults to the meal for the time of day'),
+      }),
+      run: (i) => apply({ type: 'log_food', items: i.items, meal: i.meal }),
     }),
     betaZodTool({
       name: 'start_session',

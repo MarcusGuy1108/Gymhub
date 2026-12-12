@@ -34,6 +34,7 @@ export default function SettingsScreen() {
   const [keyDraft, setKeyDraft] = useState('');
   const [bodyWeight, setBodyWeight] = useState(String(prefs.bodyWeightKg));
   const [kcalGoal, setKcalGoal] = useState(prefs.kcalGoal ? String(prefs.kcalGoal) : '');
+  const [proteinGoal, setProteinGoal] = useState(prefs.proteinGoal ? String(prefs.proteinGoal) : '');
 
   useFocusEffect(
     useCallback(() => {
@@ -194,6 +195,19 @@ export default function SettingsScreen() {
           }}
           keyboardType="number-pad"
           placeholder="e.g. 2400 (leave empty for none)"
+        />
+        <Field
+          label="Daily protein goal (g)"
+          value={proteinGoal}
+          onChangeText={setProteinGoal}
+          onEndEditing={() => {
+            const v = Math.round(parseFloat(proteinGoal.replace(',', '.')));
+            if (v >= 20 && v <= 500) setPrefs({ proteinGoal: v });
+            else if (!proteinGoal.trim()) setPrefs({ proteinGoal: undefined });
+            else setProteinGoal(prefs.proteinGoal ? String(prefs.proteinGoal) : '');
+          }}
+          keyboardType="number-pad"
+          placeholder={`e.g. ${Math.round(prefs.bodyWeightKg * 1.8)} (1.6–2.2 g per kg of body weight)`}
         />
       </Card>
 
