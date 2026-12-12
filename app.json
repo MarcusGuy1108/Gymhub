@@ -54,7 +54,8 @@
           "cameraPermission": "GymHub uses the camera to scan food barcodes.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,

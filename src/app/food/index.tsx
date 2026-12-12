@@ -93,7 +93,7 @@ function Summary({ entries, day }: { entries: FoodLogEntry[]; day: number }) {
         </View>
       ) : null}
       <View style={styles.grid}>
-        <Stat label={protein ? `Protein (of ${protein} g)` : 'Protein (g)'} value={formatNumber(t.protein)} />
+        <Stat label={protein ? `Protein / ${protein} g` : 'Protein (g)'} value={formatNumber(t.protein)} />
         <Stat label="Carbs (g)" value={formatNumber(t.carbs)} />
         <Stat label="Fat (g)" value={formatNumber(t.fat)} />
       </View>

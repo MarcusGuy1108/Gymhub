@@ -26,6 +26,8 @@ const EXAMPLES = [
   '3x8 squats at 100',
   'Currently at 5 minutes pushing 10% inc at 5k',
   'Did 20 min on the bike at level 8',
+  'Had 2 eggs and a protein shake',
+  'Weighed in at 82.4',
   "That's it for today",
 ];
 
