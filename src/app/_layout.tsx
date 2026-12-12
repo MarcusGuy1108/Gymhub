@@ -8,12 +8,14 @@ import AppTabs from '@/components/app-tabs';
 import { Toast } from '@/components/toast';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { initCardioLive } from '@/store/cardio-live';
 import { useGym } from '@/store/gym';
 import { connectHeartRate } from '@/store/heart-rate';
 import { initRestNotifications } from '@/store/rest-notifications';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 initRestNotifications();
+initCardioLive();
 
 function useHydrated() {
   return useSyncExternalStore(

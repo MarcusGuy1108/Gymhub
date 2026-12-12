@@ -2,6 +2,7 @@ import { CARDIO_ACTIVITIES, CARDIO_LABELS } from '@/lib/exercises';
 import { MEALS, MEAL_LABELS, describeAmount, entriesOn, shiftDay, startOfDay, type FoodItem, type FoodLogEntry } from '@/lib/food';
 import { dayTotals } from '@/lib/food-log';
 import { planLine } from '@/lib/routines';
+import { DEFAULT_MAX_HR, describeZones, zoneRange } from '@/lib/zones';
 import { formatCardioTotals, formatDate, formatDuration, formatMinutes, formatSegment, formatSet, formatTime } from '@/lib/format';
 import { MUSCLE_LABELS, MUSCLES, setsPerMuscle, weeklyAlerts } from '@/lib/muscles';
 import { caloriesBurned, cardioCalories, cardioHistory, exerciseHistory, maxIncline, maxSpeed, sessionDurationMin, sessionPRs, summarizeSession, topSet } from '@/lib/stats';
@@ -24,6 +25,8 @@ function describeSession(s: Session, prefs: Prefs, detailed: boolean): string[] 
         const state = e.finished ? 'finished' : `running; last reported at ${formatMinutes(e.lastAtMin)}, ${Math.round((Date.now() - e.lastAtTime) / 60000)} min ago`;
         lines.push(`- ${label} (${state}): ${formatCardioTotals(e, prefs)}`);
         for (const seg of e.segments) lines.push(`    ${formatSegment(seg, e, prefs)}`);
+        if (e.zoneSec) lines.push(`    time in heart-rate zone: ${describeZones(e.zoneSec) || 'under a minute'}${e.avgHeartRate ? `, avg ${e.avgHeartRate} bpm` : ''}`);
+        if (e.targetZone) lines.push(`    aiming for zone ${e.targetZone} (${zoneRange(e.targetZone, prefs.maxHr ?? DEFAULT_MAX_HR).join('–')} bpm)`);
       } else {
         const bits = [formatCardioTotals(e, prefs)];
         const inc = maxIncline(e);

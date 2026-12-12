@@ -9,13 +9,14 @@ import { CARDIO_LABELS, usesLevel, usesSpeed } from '@/lib/exercises';
 import { formatCardioTotals, formatMinutes, formatNumber, formatSegment, formatSet } from '@/lib/format';
 import { areaFor, type BodyArea } from '@/lib/muscles';
 import { describePlates, usesBarbell, warmupSets } from '@/lib/routines';
+import { DEFAULT_MAX_HR, describeZones, zoneRange } from '@/lib/zones';
 import { cardioCalories, currentSegment, e1rm, isWorkSet, nextSetHint } from '@/lib/stats';
 import type { CardioEntry, Prefs, SetKind, StrengthEntry, StrengthSet, WeightUnit } from '@/lib/types';
 import { KM_PER_MILE, speedUnitFor } from '@/lib/units';
 import { useGym } from '@/store/gym';
 
 import { ThemedText } from './themed-text';
-import { Button, Card, Field, Icon, confirm } from './ui';
+import { Button, Card, Chip, Field, Icon, confirm } from './ui';
 
 const num = (s: string): number | undefined => {
   const v = parseFloat(s.replace(',', '.'));
@@ -246,6 +247,12 @@ export function CardioCard({ entry, sessionId, editable, prefs }: { entry: Cardi
           {formatSegment(seg, entry, prefs)}
         </ThemedText>
       ))}
+      {describeZones(entry.zoneSec) ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Time in zone · {describeZones(entry.zoneSec)}
+        </ThemedText>
+      ) : null}
+      {editable && running ? <ZonePicker entry={entry} maxHr={prefs.maxHr ?? DEFAULT_MAX_HR} /> : null}
       {entry.notes ? (
         <ThemedText type="small" themeColor="textSecondary">
           {entry.notes}
@@ -253,6 +260,24 @@ export function CardioCard({ entry, sessionId, editable, prefs }: { entry: Cardi
       ) : null}
       {editable && running ? <CardioUpdateRow entry={entry} prefs={prefs} /> : null}
     </Card>
+  );
+}
+
+/** Pick a heart-rate zone to hold; GymHub nudges when the strap says you've drifted out. */
+function ZonePicker({ entry, maxHr }: { entry: CardioEntry; maxHr: number }) {
+  const setTargetZone = useGym((s) => s.setTargetZone);
+  const zone = entry.targetZone;
+  return (
+    <View style={styles.help}>
+      <ThemedText type="caption" themeColor="textSecondary">
+        {zone ? `Holding zone ${zone}: ${zoneRange(zone, maxHr).join('–')} bpm. You'll get a nudge if you drift out.` : 'Aim for a heart-rate zone? Needs Live heart rate on.'}
+      </ThemedText>
+      <View style={styles.tools}>
+        {[2, 3, 4].map((z) => (
+          <Chip key={z} label={`Zone ${z}`} tone="cardio" selected={zone === z} onPress={() => setTargetZone(entry.id, zone === z ? undefined : z)} />
+        ))}
+      </View>
+    </View>
   );
 }
 

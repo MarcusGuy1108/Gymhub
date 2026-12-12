@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sendToCoach } from '@/coach';
 import { AddSetRow, AreaBadge, BarbellHelp, CardioCard, StrengthCard } from '@/components/entry-cards';
 import { MuscleMap } from '@/components/muscle-map';
+import { TreadmillPrograms } from '@/components/program-card';
 import { CardioPicker, ExercisePicker } from '@/components/pickers';
 import { RestTimer } from '@/components/rest-timer';
 import { useScreenBackground } from '@/components/screen-background';
@@ -108,6 +109,7 @@ function StartWorkout({ last }: { last?: Session }) {
         </View>
       </Card>
       <Routines />
+      <TreadmillPrograms />
       {last ? (
         <>
           <SectionHeader title="Last workout" />
@@ -266,6 +268,8 @@ function ActiveWorkout({ session }: { session: Session }) {
       ))}
 
       {hasPending ? <PendingExercise name={pending} sessionId={session.id} unit={prefs.weightUnit} onCancel={() => setPending(null)} /> : null}
+
+      <TreadmillPrograms />
 
       <View style={styles.actions}>
         <Button title="Exercise" kind="secondary" icon={{ ios: 'dumbbell.fill', web: 'fitness_center', android: 'fitness_center' }} onPress={() => setPickExercise(true)} style={styles.flex} />

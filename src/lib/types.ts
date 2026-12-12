@@ -65,6 +65,13 @@ export interface CardioEntry {
   distanceKm?: number;
   calories?: number;
   avgHeartRate?: number;
+  /** Seconds in heart-rate zones 1–5, from a live strap */
+  zoneSec?: number[];
+  /** Seconds of strap data behind avgHeartRate and zoneSec, and their bpm × seconds total */
+  hrSec?: number;
+  hrBeats?: number;
+  /** Zone 1–5 the user is aiming for; GymHub nudges when they drift out */
+  targetZone?: number;
   notes?: string;
   startedAt: number;
   finished: boolean;
@@ -102,6 +109,8 @@ export interface Prefs {
   kcalGoal?: number;
   /** Daily protein target in grams */
   proteinGoal?: number;
+  /** For heart-rate zones; 190 if not set */
+  maxHr?: number;
 }
 
 export interface WorkoutState {

@@ -7,7 +7,9 @@ import type { BackgroundStyle } from '@/lib/backgrounds';
 import { applyFoodAction } from '@/lib/food-log';
 import { logTime, portionOf, startOfDay, type FoodItem, type FoodLogEntry, type MealSlot, type Portion } from '@/lib/food';
 import { uid } from '@/lib/id';
+import { PROGRAMS } from '@/lib/programs';
 import { supersetNext, type Routine } from '@/lib/routines';
+import { DEFAULT_MAX_HR, addHeartRate } from '@/lib/zones';
 import type { Prefs, Session, SetKind, WorkoutState } from '@/lib/types';
 import {
   activeSession,
@@ -75,6 +77,8 @@ interface GymState extends WorkoutState {
   foods: FoodItem[];
   foodLog: FoodLogEntry[];
   routines: Routine[];
+  /** Treadmill program in progress: steps up to `applied` have been logged */
+  program: { id: string; startedAt: number; offsetMin: number; applied: number } | null;
 
   dispatch: (action: CoachAction, now?: number) => ApplyResult;
   undo: () => string;
@@ -89,6 +93,11 @@ interface GymState extends WorkoutState {
   saveRoutine: (routine: Omit<Routine, 'id'> & { id?: string }) => Routine;
   deleteRoutine: (id: string) => void;
   startRoutine: (routine: Routine) => void;
+  /** Add strap readings ([bpm, seconds] pairs) to a cardio entry's zones and average */
+  recordHeartRate: (entryId: string, samples: [number, number][]) => void;
+  setTargetZone: (entryId: string, zone: number | undefined) => void;
+  startProgram: (id: string, now?: number) => void;
+  stopProgram: () => void;
   /** Merge sessions from a backup or another app; returns how many were new */
   importSessions: (incoming: Session[]) => number;
   setRestSeconds: (s: number) => void;
@@ -169,6 +178,7 @@ export const useGym = create<GymState>()(
         foods: [],
         foodLog: [],
         routines: [],
+        program: null,
 
         dispatch: (action, now = Date.now()) => {
           if (action.type === 'log_food') {
@@ -229,6 +239,40 @@ export const useGym = create<GymState>()(
           return saved;
         },
         deleteRoutine: (id) => set({ routines: get().routines.filter((r) => r.id !== id) }),
+        recordHeartRate: (entryId, samples) => {
+          const maxHr = get().prefs.maxHr ?? DEFAULT_MAX_HR;
+          set({
+            sessions: get().sessions.map((s) =>
+              s.entries.some((e) => e.id === entryId)
+                ? {
+                    ...s,
+                    entries: s.entries.map((e) => (e.id === entryId && e.kind === 'cardio' ? samples.reduce((x, [bpm, sec]) => addHeartRate(x, bpm, sec, maxHr), e) : e)),
+                  }
+                : s,
+            ),
+          });
+        },
+        setTargetZone: (entryId, zone) =>
+          set({
+            sessions: get().sessions.map((s) => ({
+              ...s,
+              entries: s.entries.map((e) => (e.id === entryId && e.kind === 'cardio' ? { ...e, targetZone: zone } : e)),
+            })),
+          }),
+        startProgram: (id, now = Date.now()) => {
+          const p = PROGRAMS.find((x) => x.id === id);
+          if (!p) return;
+          // Joining a treadmill that's already running: program time starts from where it is now.
+          const running = activeSession(get())?.entries.find((e) => e.kind === 'cardio' && e.activity === 'treadmill' && !e.finished);
+          const offsetMin = running && running.kind === 'cardio' ? Math.round((running.lastAtMin + (now - running.lastAtTime) / 60000) * 10) / 10 : 0;
+          const first = p.steps[0];
+          const r = get().dispatch({ type: 'cardio_update', activity: 'treadmill', atMin: offsetMin, speed: first.speedKmh, speedUnit: 'km/h', incline: first.incline }, now);
+          if (!r.ok) return;
+          const entry = activeSession(get())?.entries.find((e) => e.kind === 'cardio' && e.activity === 'treadmill' && !e.finished);
+          if (entry && p.targetZone) get().setTargetZone(entry.id, p.targetZone);
+          set({ program: { id, startedAt: now, offsetMin, applied: 0 } });
+        },
+        stopProgram: () => set({ program: null }),
         startRoutine: (routine) => {
           get().dispatch({ type: 'start_session', title: routine.name, plan: routine.exercises });
           set({ routines: get().routines.map((r) => (r.id === routine.id ? { ...r, usedAt: Date.now() } : r)) });
@@ -320,6 +364,7 @@ export const useGym = create<GymState>()(
         foods: s.foods,
         foodLog: s.foodLog,
         routines: s.routines,
+        program: s.program,
         chat: s.chat,
         apiMessages: s.apiMessages,
       }),

@@ -34,6 +34,7 @@ export default function SettingsScreen() {
   const [keyDraft, setKeyDraft] = useState('');
   const [bodyWeight, setBodyWeight] = useState(String(prefs.bodyWeightKg));
   const [kcalGoal, setKcalGoal] = useState(prefs.kcalGoal ? String(prefs.kcalGoal) : '');
+  const [maxHr, setMaxHr] = useState(prefs.maxHr ? String(prefs.maxHr) : '');
   const [proteinGoal, setProteinGoal] = useState(prefs.proteinGoal ? String(prefs.proteinGoal) : '');
 
   useFocusEffect(
@@ -144,6 +145,19 @@ export default function SettingsScreen() {
           />
         </View>
         {hrOn && hr.status === 'error' ? <Button title="Try again" kind="secondary" compact onPress={connectHeartRate} /> : null}
+        <Field
+          label="Max heart rate (bpm), for zones"
+          value={maxHr}
+          onChangeText={setMaxHr}
+          onBlur={() => {
+            const v = Math.round(parseFloat(maxHr));
+            if (v >= 120 && v <= 230) setPrefs({ maxHr: v });
+            else if (!maxHr.trim()) setPrefs({ maxHr: undefined });
+            else setMaxHr(prefs.maxHr ? String(prefs.maxHr) : '');
+          }}
+          keyboardType="number-pad"
+          placeholder="190 if empty (roughly 220 minus your age)"
+        />
       </Card>
 
       <SectionHeader title="Units" />
@@ -200,7 +214,7 @@ export default function SettingsScreen() {
           label="Daily protein goal (g)"
           value={proteinGoal}
           onChangeText={setProteinGoal}
-          onEndEditing={() => {
+          onBlur={() => {
             const v = Math.round(parseFloat(proteinGoal.replace(',', '.')));
             if (v >= 20 && v <= 500) setPrefs({ proteinGoal: v });
             else if (!proteinGoal.trim()) setPrefs({ proteinGoal: undefined });
