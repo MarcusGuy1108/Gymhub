@@ -19,7 +19,19 @@ Type or dictate what you're doing between sets — *"bench 80kg x 8"*, *"current
 - **History and progress.** Every session, plus per-exercise history with best estimated 1RM, heaviest set and a progress chart.
 - **Free, private AI by default.** Apple Intelligence's on-device model reads your messages, so nothing leaves the phone and it works offline. You can switch to Claude in Settings for smarter coaching. If neither is available, a built-in parser handles the common phrasings.
 - **Live heart rate.** Turn on *Live heart rate* in Settings to read your Whoop, or any Bluetooth heart-rate strap, while you train. It shows in the workout banner, gets saved with your cardio updates, and the coach can see it. It works alongside the noop app.
-- **Hands-free.** Tap the 🎤 on the iOS keyboard to talk, and turn on *Read replies aloud* in Settings.
+- **Talk to log.** Hold the 🎤 next to *Send* and speak, or tap it once to start and again to send. Turn on *Read replies aloud* in Settings for a fully hands-free treadmill.
+- **Food by chat.** *"Had 2 eggs and a protein shake for lunch"* logs both. It looks in My foods first, then recent entries, then 2,600 common UK foods that work offline (CoFID), then the coach's estimate. Set a protein goal for a progress bar. The Food tab shows calories burned on cardio and your net calories.
+- **Routines with progressive overload.** Save any session as a routine, or build one. Each exercise gets a target (*"go for 82.5 kg × 6"*): add a rep each time, and once every set hits the top of the range, add 2.5 kg (5 lb) and drop back down. Mark exercises as a superset and the rest timer waits until the round is done.
+- **Warm-ups and plates.** Barbell lifts show warm-up sets and what to load on each side.
+- **Heart-rate zones.** With a strap connected, cardio cards show time in zones 1–5. Pick a target zone and GymHub nudges you (voice, haptic and banner) when you drift out of it for a minute. Set your max heart rate in Settings.
+- **Treadmill programs.** 12-3-30, Zone 2 incline walk, hill pyramid, 8 × 1 min intervals and a rolling fat-burn. Each change is spoken and sent as a notification, so it works with the phone in your pocket, and gets logged as you go.
+- **Body weight.** Log weigh-ins on the Food tab or say *"weighed in at 82.4"*. A smoothed trend line sets the weight used for calorie estimates.
+- **Week in review.** On the Workout tab: sessions, volume against last week, PBs, average calories and protein, weight change and muscle alerts. The coach sees it too.
+- **Lock Screen rest timer.** The rest countdown shows on the Lock Screen and in the Dynamic Island.
+- **Home Screen widget.** *GymHub Today* shows calories, protein and workouts this week. It comes in small, medium and Lock Screen sizes.
+- **Siri.** *"Hey Siri, log a set in GymHub"*. Siri asks what you did and the coach logs it. Also *"Log food in GymHub"* and *"Tell GymHub what I did"*.
+- **Apple Health.** Optional. Saves finished workouts, food and weigh-ins, and imports weigh-ins from a smart scale.
+- **Daily auto backup.** A copy is saved each day to Files → On My iPhone → GymHub → Backups, and the last 7 are kept.
 - kg or lb, km or miles, light and dark mode. Data stays on your phone and can be exported as JSON.
 
 ## Run it on your iPhone (no Mac needed)
@@ -39,6 +51,8 @@ Type or dictate what you're doing between sets — *"bench 80kg x 8"*, *"current
 GitHub Actions builds an unsigned `GymHub.ipa` on a Mac runner, so you don't need a Mac yourself. Download it from the [latest release](https://github.com/MarcusGuy1108/Gymhub/releases/latest), or directly from <https://github.com/MarcusGuy1108/Gymhub/releases/latest/download/GymHub.ipa>.
 
 Sign it with your developer certificate and provisioning profile before installing, using Sideloadly, ESign or Feather. The bundle ID is `com.gymhub.app`, and your signer can change it to match your profile.
+
+The app includes a widget extension (`com.gymhub.app.ExpoWidgetsTarget`), an app group (`group.com.gymhub.app`) and the HealthKit capability. To keep the Lock Screen timer and the widget, your signer needs a profile for the extension too. A wildcard profile can't carry an app group or HealthKit. If the install fails, turn on your signer's option to remove extensions (plugins). Everything else still works, but you lose the widget and the Lock Screen timer. If Health isn't in your profile, the *Apple Health* switch says so and the rest of the app is unaffected.
 
 A new build runs whenever app code changes on `main`, takes about 15–20 minutes, and becomes the latest release. You can also start one from **Actions → iOS .ipa → Run workflow**. The workflow is in `.github/workflows/ios-ipa.yml`.
 
@@ -69,7 +83,10 @@ The key is stored in the iOS Keychain and sent only to Anthropic's API, directly
 | `done, 30 mins total, 2.6km` | Finishes the treadmill |
 | `did 20 min on the bike at level 8` | A completed bike session |
 | `ran 5k in 25 minutes` | A 5 km run |
-| `scratch that` | Undoes the last log |
+| `had 2 eggs and a protein shake for lunch` | Two food entries at lunch |
+| `ate 200g of chicken breast and rice` | Chicken (200 g) and rice, from your foods or the offline list |
+| `weighed in at 82.4` / `bw 181 lb` | A weigh-in |
+| `scratch that` | Undoes the last log, food and weigh-ins included |
 | `that's it for today` | Finishes the workout with a summary |
 
 On a treadmill, *"at 5k"* means a speed of 5 km/h. *"Ran 5k"* means a distance.
@@ -85,9 +102,12 @@ src/
   lib/            Pure logic with no React: data model, logging rules, phrase parser, stats, suggestions
   store/          Zustand store persisted to AsyncStorage; API key in SecureStore
   components/     UI building blocks: chat bubbles, entry cards, pickers, chart
+  widgets/        Home Screen widget and Lock Screen rest timer (expo-widgets)
+  data/           CoFID common-foods table
+app-intents/      Siri phrases and the "Log to GymHub" intent (Swift)
 ```
 
-- Each coach message goes to Claude with tools (`log_strength_sets`, `cardio_update`, `log_cardio`, `start_session`, `finish_session`, `undo_last_log`, `get_history`). Tool calls write straight to the log. A snapshot of the current session and recent history rides along with every message.
+- Each coach message goes to Claude with tools (`log_strength_sets`, `cardio_update`, `log_cardio`, `start_session`, `finish_session`, `log_food`, `log_body_weight`, `undo_last_log`, `get_history`). Tool calls write straight to the log. A snapshot of the current session and recent history rides along with every message.
 - Claude and the offline parser produce the same `CoachAction`s, and `src/lib/workout.ts` applies them, so both paths log identically.
 - `metro.config.js` points Metro at the Anthropic SDK's CommonJS build, because its ES-module build has circular imports that Metro can't initialise.
 
@@ -100,9 +120,11 @@ npm run lint
 npx expo start      # press w for the web preview
 ```
 
+## Credits
+
+Common foods come from the UK *Composition of Foods Integrated Dataset* (CoFID) 2021, © Crown copyright, Public Health England / Office for Health Improvement and Disparities. They're used under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Product data comes from [Open Food Facts](https://world.openfoodfacts.org), under the ODbL.
+
 ## Ideas for next
 
-- A push-to-talk button in the app with `expo-speech-recognition`. It needs a development build, not Expo Go.
-- Apple Health and Apple Watch heart rate.
-- Routines and templates.
-- Logging food by talking to the coach.
+- Apple Watch app with live heart rate.
+- Read workouts back from Health, to pick up runs recorded elsewhere.

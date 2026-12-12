@@ -109,6 +109,8 @@ export interface Prefs {
   kcalGoal?: number;
   /** Daily protein target in grams */
   proteinGoal?: number;
+  /** Send workouts, food and weigh-ins to Apple Health, and read weigh-ins back */
+  appleHealth?: boolean;
   /** For heart-rate zones; 190 if not set */
   maxHr?: number;
 }

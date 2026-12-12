@@ -55,11 +55,52 @@
           "recordAudioAndroid": false
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Hold the mic button to tell GymHub what you did — your voice is turned into text for the coach.",
+          "speechRecognitionPermission": "GymHub turns what you say into text so it can log your sets, cardio and food."
+        }
+      ],
+      "expo-app-intents",
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "Today",
+              "displayName": "GymHub Today",
+              "description": "Calories, protein and workouts this week.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryRectangular"
+                ],
+                "initialLayout": "src/widgets/today-widget.tsx"
+              }
+            }
+          ]
+        }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "GymHub reads your weigh-ins from Health so your body-weight trend stays up to date.",
+          "NSHealthUpdateUsageDescription": "GymHub saves your finished workouts, food and weigh-ins to Health.",
+          "background": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
-      "reactCompiler": true
+      "reactCompiler": true,
+      "inlineModules": {
+        "watchedDirectories": [
+          "app-intents"
+        ]
+      }
     }
   }
 }

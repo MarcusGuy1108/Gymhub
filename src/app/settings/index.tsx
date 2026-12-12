@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useScreenBackground } from '@/components/screen-background';
@@ -10,6 +10,7 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { backupToFile, importFromFile } from '@/store/files';
 import { MODELS, useGym } from '@/store/gym';
+import { enableHealth } from '@/store/health';
 import { connectHeartRate, disconnectHeartRate, useHeartRate } from '@/store/heart-rate';
 import { getApiKey, setApiKey } from '@/store/secure';
 
@@ -36,6 +37,7 @@ export default function SettingsScreen() {
   const [kcalGoal, setKcalGoal] = useState(prefs.kcalGoal ? String(prefs.kcalGoal) : '');
   const [maxHr, setMaxHr] = useState(prefs.maxHr ? String(prefs.maxHr) : '');
   const [proteinGoal, setProteinGoal] = useState(prefs.proteinGoal ? String(prefs.proteinGoal) : '');
+  const [healthError, setHealthError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -159,6 +161,29 @@ export default function SettingsScreen() {
           placeholder="190 if empty (roughly 220 minus your age)"
         />
       </Card>
+
+      {Platform.OS === 'ios' ? (
+        <Card>
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <ThemedText type="heading">Apple Health</ThemedText>
+              <ThemedText type="small" themeColor={healthError ? 'danger' : 'textSecondary'}>
+                {healthError ?? 'Saves finished workouts, food and weigh-ins to Health, and brings in weigh-ins from a smart scale.'}
+              </ThemedText>
+            </View>
+            <Switch
+              value={!!prefs.appleHealth}
+              onValueChange={async (v) => {
+                setHealthError(null);
+                if (!v) return setPrefs({ appleHealth: false });
+                const r = await enableHealth();
+                if (!r.ok) setHealthError(r.error ?? 'Apple Health isn’t available.');
+              }}
+              trackColor={{ true: theme.accent }}
+            />
+          </View>
+        </Card>
+      ) : null}
 
       <SectionHeader title="Units" />
       <Card>

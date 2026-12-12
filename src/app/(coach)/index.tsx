@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatBubble, TypingBubble } from '@/components/chat-bubble';
 import { LiveBanner } from '@/components/live-banner';
+import { MicButton } from '@/components/mic-button';
 import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Chip, Icon } from '@/components/ui';
@@ -141,7 +142,7 @@ export default function CoachScreen() {
             ref={inputRef}
             value={text}
             onChangeText={setText}
-            placeholder="What did you just do? (tap 🎤 on the keyboard to talk)"
+            placeholder="What did you just do? Hold 🎤 to talk"
             placeholderTextColor={theme.textSecondary}
             style={[styles.input, { color: theme.text }]}
             multiline
@@ -150,6 +151,7 @@ export default function CoachScreen() {
             onSubmitEditing={() => send()}
             accessibilityLabel="Message the coach"
           />
+          <MicButton onText={setText} onSend={(t) => send(t)} onError={(msg) => useGym.getState().addChat({ role: 'coach', text: msg, error: true })} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Send"

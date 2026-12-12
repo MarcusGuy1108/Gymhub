@@ -48,3 +48,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - Keep `src/coach/prompt.ts` free of per-request data so the prompt cache stays warm; per-turn state goes in the `<app_state>` block built by `src/coach/context.ts`.
 - `metro.config.js` resolves `@anthropic-ai/sdk` through its CommonJS build (its ESM build has circular imports that break under Metro). Don't remove it.
 - Metro's file watcher can miss edits in some sandboxes; restart with `npx expo start --clear` (or use `npx expo export -p web`) if changes don't show up.
+- Native extras: `src/widgets/` holds `'widget'`-directive components (expo-widgets). They run in an isolated runtime with no imports or module-level values. `src/store/widgets.ios.ts` drives them, and `widgets.ts` is the no-op for web and Android. `@expo/ui/swift-ui` crashes on web, so never import widget files from shared code.
+- Siri lives in `app-intents/` (Swift, expo-app-intents inline modules). Intents dispatch `logToCoach`, and `src/store/siri.ts` sends the text to the coach.
+- Apple Health: `src/lib/health.ts` is the pure mapping and `src/store/health.ts` calls HealthKit. It writes only new logs and skips bulk imports.
+- Common foods come from `src/data/cofid.json` (CoFID 2021, OGL v3), with lookup in `src/lib/generic-foods.ts`. The `USUAL` map picks the everyday item when a word like "rice" matches dozens.

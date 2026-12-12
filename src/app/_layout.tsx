@@ -11,12 +11,17 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { initCardioLive } from '@/store/cardio-live';
 import { useGym } from '@/store/gym';
 import { autoBackup } from '@/store/files';
+import { initHealth } from '@/store/health';
 import { connectHeartRate } from '@/store/heart-rate';
 import { initRestNotifications } from '@/store/rest-notifications';
+import { useSiriIntents } from '@/store/siri';
+import { initWidgets } from '@/store/widgets';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 initRestNotifications();
 initCardioLive();
+initWidgets();
+initHealth();
 
 function useHydrated() {
   return useSyncExternalStore(
@@ -54,8 +59,14 @@ export default function RootLayout() {
   }, [hydrated, heartRateMonitor]);
 
   if (!hydrated) return null;
+  return <Root theme={navTheme} />;
+}
+
+// Mounted only once the store has loaded, so Siri requests log into the real data.
+function Root({ theme }: { theme: React.ComponentProps<typeof ThemeProvider>['value'] }) {
+  useSiriIntents();
   return (
-    <ThemeProvider value={navTheme}>
+    <ThemeProvider value={theme}>
       <StatusBar style="auto" />
       <AppTabs />
       <Toast />

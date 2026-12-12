@@ -61,7 +61,7 @@ interface UndoStep {
   weights?: WeighIn[];
 }
 
-interface GymState extends WorkoutState {
+export interface GymState extends WorkoutState {
   prefs: Prefs;
   model: ModelId;
   speakReplies: boolean;
