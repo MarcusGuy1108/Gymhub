@@ -82,10 +82,11 @@ export type CoachAction =
       notes?: string;
     }
   | { type: 'finish_session'; notes?: string }
+  | { type: 'log_weight'; weight: number; unit?: WeightUnit }
   | FoodAction;
 
 export interface LogChip {
-  kind: 'strength' | 'cardio' | 'session' | 'food';
+  kind: 'strength' | 'cardio' | 'session' | 'food' | 'weight';
   text: string;
 }
 
@@ -453,8 +454,9 @@ export function applyAction(state: WorkoutState, action: CoachAction, ctx: Apply
     case 'finish_session':
       return finishSession(state, action, ctx);
     case 'log_food':
-      // Food lives in the diary, not the workout log; the store applies it with applyFoodAction.
-      return { state, ok: false, message: 'Food is logged to the diary.' };
+    case 'log_weight':
+      // Food and body weight live outside the workout log; the store applies them.
+      return { state, ok: false, message: 'Logged outside the workout log.' };
   }
 }
 

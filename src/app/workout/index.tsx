@@ -15,12 +15,14 @@ import { Button, Card, Chip, Icon, SectionHeader, Stat, confirm } from '@/compon
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
-import { formatDate, formatDuration, formatMinutes, formatVolume } from '@/lib/format';
+import { formatDate, formatDuration, formatMinutes, formatNumber, formatVolume } from '@/lib/format';
 import { sameExercise } from '@/lib/exercises';
 import { sessionAlerts, setsPerMuscle, weeklyAlerts, type MuscleAlert } from '@/lib/muscles';
+import { weekSummary } from '@/lib/progress';
 import { describeTarget, planLine, type Routine } from '@/lib/routines';
 import { nextSetHint, sessionDurationMin, summarizeSession } from '@/lib/stats';
 import type { RoutineExercise, Session } from '@/lib/types';
+import { convertWeight } from '@/lib/units';
 import { useActiveSession, useGym } from '@/store/gym';
 
 const QUICK_STARTS = ['Push day', 'Pull day', 'Leg day', 'Upper body', 'Cardio'];
@@ -66,6 +68,37 @@ function Alerts({ alerts }: { alerts: MuscleAlert[] }) {
   );
 }
 
+function WeekReview({ now }: { now: number }) {
+  const sessions = useGym((s) => s.sessions);
+  const foodLog = useGym((s) => s.foodLog);
+  const weights = useGym((s) => s.weights);
+  const prefs = useGym((s) => s.prefs);
+  const w = useMemo(() => weekSummary({ sessions, foodLog, weights }, prefs, now), [sessions, foodLog, weights, prefs, now]);
+  const lines: string[] = [];
+  if (w.cardioMin) lines.push(`Cardio ${formatDuration(w.cardioMin)} · ≈${w.burnedKcal} kcal burned`);
+  if (w.prs.length) lines.push(`PBs: ${w.prs.join(', ')}`);
+  if (w.avgKcal != null) lines.push(`Food: ${w.avgKcal} kcal and ${w.avgProtein} g protein a day on average (${w.foodDays} day${w.foodDays === 1 ? '' : 's'} logged)`);
+  if (w.weightChange != null) lines.push(`Body weight trend ${w.weightChange >= 0 ? '+' : ''}${formatNumber(convertWeight(w.weightChange, 'kg', prefs.weightUnit))} ${prefs.weightUnit}`);
+  return (
+    <Card>
+      <ThemedText type="heading">Week in review</ThemedText>
+      <View style={styles.stats}>
+        <Stat label="Workouts" value={String(w.sessions)} />
+        <Stat label="Sets" value={String(w.sets)} />
+        <Stat
+          label={w.volumeChange != null ? `Volume · ${w.volumeChange >= 0 ? '+' : ''}${Math.round(w.volumeChange * 100)}%` : `Volume (${prefs.weightUnit})`}
+          value={formatVolume(w.volumeKg, prefs).replace(/ (kg|lb)$/, '')}
+        />
+      </View>
+      {lines.map((l) => (
+        <ThemedText key={l} type="small" themeColor="textSecondary">
+          {l}
+        </ThemedText>
+      ))}
+    </Card>
+  );
+}
+
 function ThisWeek() {
   const sessions = useGym((s) => s.sessions);
   const now = useNow(true, 60_000);
@@ -77,6 +110,7 @@ function ThisWeek() {
   return (
     <>
       <SectionHeader title="Last 7 days" />
+      <WeekReview now={now} />
       <Alerts alerts={alerts} />
       <Card>
         <ThemedText type="heading">Muscles worked</ThemedText>

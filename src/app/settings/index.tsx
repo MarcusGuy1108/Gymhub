@@ -268,7 +268,7 @@ export default function SettingsScreen() {
         </ThemedText>
         <Button title="Back up workouts…" kind="secondary" icon={{ ios: 'icloud.and.arrow.up', web: 'cloud_upload', android: 'cloud_upload' }} onPress={() => runData(backupToFile)} />
         <ThemedText type="caption" themeColor="textSecondary">
-          Saves a backup file. Choose “Save to Files” to keep it in iCloud Drive or Google Drive.
+          Saves a backup file. Choose “Save to Files” to keep it in iCloud Drive or Google Drive. GymHub also saves one automatically each day (last 7 kept) in Files → On My iPhone → GymHub → Backups.
         </ThemedText>
         <Button title="Restore or import…" kind="secondary" icon={{ ios: 'square.and.arrow.down', web: 'upload_file', android: 'upload_file' }} onPress={() => runData(importFromFile)} />
         <ThemedText type="caption" themeColor="textSecondary">

@@ -10,6 +10,7 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { initCardioLive } from '@/store/cardio-live';
 import { useGym } from '@/store/gym';
+import { autoBackup } from '@/store/files';
 import { connectHeartRate } from '@/store/heart-rate';
 import { initRestNotifications } from '@/store/rest-notifications';
 
@@ -36,7 +37,11 @@ export default function RootLayout() {
   };
 
   useEffect(() => {
-    if (hydrated) SplashScreen.hideAsync().catch(() => {});
+    if (!hydrated) return;
+    SplashScreen.hideAsync().catch(() => {});
+    autoBackup();
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && autoBackup());
+    return () => sub.remove();
   }, [hydrated]);
 
   // Reconnect the heart-rate strap on launch and whenever the app comes back to the foreground.

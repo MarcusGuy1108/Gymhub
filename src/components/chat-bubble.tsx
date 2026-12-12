@@ -14,6 +14,7 @@ const CHIP_ICON = {
   cardio: { ios: 'figure.run', web: 'directions_run', android: 'directions_run' },
   session: { ios: 'flag.fill', web: 'flag', android: 'flag' },
   food: { ios: 'fork.knife', web: 'restaurant', android: 'restaurant' },
+  weight: { ios: 'scalemass', web: 'monitor_weight', android: 'monitor_weight' },
 } as const;
 
 function LogPill({ chip }: { chip: LogChip }) {

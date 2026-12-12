@@ -95,6 +95,7 @@ describe('runClaudeTurn', () => {
       'cardio_update',
       'log_cardio',
       'log_food',
+      'log_body_weight',
       'start_session',
       'finish_session',
       'undo_last_log',

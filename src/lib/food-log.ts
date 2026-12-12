@@ -5,6 +5,7 @@
  */
 import { MEAL_LABELS, describeAmount, entriesOn, logTime, mealForTime, startOfDay, tidy, totalOf, type FoodItem, type FoodLogEntry, type MealSlot, type Nutrients, type Portion } from './food';
 import { formatNumber } from './format';
+import { PLAIN_WORDS, eachWeight, usualGeneric } from './generic-foods';
 import { uid } from './id';
 import type { Prefs } from './types';
 
@@ -37,14 +38,15 @@ function words(s: string): string[] {
     .replace(/[^a-z0-9 ]+/g, ' ')
     .split(/\s+/)
     .filter((w) => w && !STOP.has(w))
-    .map((w) => (w.length > 3 && w.endsWith('es') && !w.endsWith('ses') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w));
+    // Plurals: "potatoes" → "potato", "sandwiches" → "sandwich", "apples" → "apple".
+    .map((w) => (w.length > 4 && /(o|x|ch|sh)es$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
 }
 
 /**
  * The known food a spoken name means: an exact name first, then the closest one
  * containing every word that was said ("shake" finds "Protein shake").
  */
-export function findFood<T extends { name: string }>(name: string, known: T[]): T | undefined {
+export function findFood<T extends { name: string }>(name: string, known: T[], plain?: Set<string>): T | undefined {
   const said = words(name);
   if (!said.length) return undefined;
   const key = said.join(' ');
@@ -55,7 +57,8 @@ export function findFood<T extends { name: string }>(name: string, known: T[]): 
   for (const k of known) {
     const have = words(k.name);
     if (!said.every((w) => have.includes(w))) continue;
-    const extra = have.length - said.length;
+    // Generic names lead with the food ("Rice, white…"), so one that doesn't ("Flour, rice") is a worse match.
+    const extra = have.filter((w) => !said.includes(w) && !plain?.has(w)).length + (plain && !said.includes(have[0]) ? 3 : 0);
     if (extra < bestExtra) {
       best = k;
       bestExtra = extra;
@@ -69,6 +72,8 @@ export interface Resolved {
   itemId?: string;
   /** From the coach's estimate rather than a known food */
   estimated: boolean;
+  /** Typical values from the generic UK list */
+  generic?: boolean;
 }
 
 const capitalise = (s: string) => s.trim().replace(/^\w/, (c) => c.toUpperCase());
@@ -76,11 +81,20 @@ const capitalise = (s: string) => s.trim().replace(/^\w/, (c) => c.toUpperCase()
 /** Turn what was said into a diary portion, or null if there's nothing to go on. */
 export function resolveFood(input: FoodInput, foods: FoodItem[], recent: Portion[], generic: FoodItem[] = []): Resolved | null {
   const item = findFood(input.name, foods);
-  const known = item ?? findFood(input.name, recent) ?? findFood(input.name, generic);
-  if (known) {
-    const { name, serving, servingSize, unit, per } = known;
+  const known = item ?? findFood(input.name, recent);
+  // The coach's estimate for a dish beats the nearest raw ingredient in the generic list.
+  const plain = known || input.kcal != null ? undefined : (usualGeneric(input.name, generic) ?? findFood(input.name, generic, PLAIN_WORDS));
+  const each = plain && !input.grams ? eachWeight(plain.name) : undefined;
+  if (plain && each) {
+    const servings = input.servings ?? 1;
+    const per = tidy({ kcal: (plain.per.kcal * each.grams) / 100, protein: (plain.per.protein * each.grams) / 100, carbs: (plain.per.carbs * each.grams) / 100, fat: (plain.per.fat * each.grams) / 100 });
+    return { portion: { name: plain.name, serving: `1 ${each.what} (${each.grams} g)`, servingSize: each.grams, unit: 'g', servings, per }, estimated: false, generic: true };
+  }
+  const match = known ?? plain;
+  if (match) {
+    const { name, serving, servingSize, unit, per } = match;
     const servings = input.grams && servingSize ? input.grams / servingSize : (input.servings ?? 1);
-    return { portion: { name, serving, servingSize, unit, servings: Math.round(servings * 100) / 100, per }, itemId: item?.id, estimated: false };
+    return { portion: { name, serving, servingSize, unit, servings: Math.round(servings * 100) / 100, per }, itemId: item?.id, estimated: false, generic: !known };
   }
   if (input.kcal == null || !(input.kcal >= 0)) return null;
   const servings = input.servings && input.servings > 0 ? input.servings : 1;
@@ -140,7 +154,7 @@ export function applyFoodAction(
     }
     added.push({ ...r.portion, id: uid(), at: logTime(startOfDay(ctx.now), meal, ctx.now) + added.length, meal, ...(r.itemId ? { itemId: r.itemId } : {}) });
     const kcal = tidy(totalOf([r.portion])).kcal;
-    notes.push(`${r.portion.name} (${describeAmount(r.portion)}, ${kcal} kcal${r.estimated ? ', estimated' : ''})`);
+    notes.push(`${r.portion.name} (${describeAmount(r.portion)}, ${kcal} kcal${r.estimated ? ', estimated' : r.generic ? ', typical values' : ''})`);
   }
   const missing = unknown.length
     ? `Don't know ${unknown.map((u) => `"${u}"`).join(', ')} yet: add ${unknown.length > 1 ? 'them' : 'it'} on the Food tab, or say roughly how many calories.`

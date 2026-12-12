@@ -9,6 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Field, SectionHeader, confirm } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Spacing, type ThemeColor } from '@/constants/theme';
 import { MEAL_LABELS, MEALS, scale, type FoodItem, type FoodSearchHit, type MealSlot } from '@/lib/food';
+import { GENERIC_SOURCE, searchGeneric } from '@/lib/generic-foods';
 import { canScan, scanBarcode, searchFoods } from '@/store/barcode';
 import { useGym } from '@/store/gym';
 
@@ -33,6 +34,7 @@ export default function AddFood() {
     return [...hits].sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0));
   }, [foods, query]);
 
+  const common = useMemo(() => (query.trim().length >= 2 ? searchGeneric(query.trim()) : []), [query]);
   const next = { meal, ...(day ? { day: String(day) } : {}) };
   // A product code from the scanner or a search result: open the saved copy if there is one.
   const openCode = (code: string) => {
@@ -107,6 +109,24 @@ export default function AddFood() {
         </ThemedText>
       )}
 
+      {common.length ? (
+        <>
+          <SectionHeader title="Common foods (works offline)" />
+          <Card style={styles.list}>
+            {common.map((f) =>
+              f.id === selected ? (
+                <Picked key={f.id} food={f} meal={meal} day={day} onClose={() => setSelected(null)} />
+              ) : (
+                <FoodRow key={f.id} food={f} onPress={() => setSelected(f.id)} />
+              ),
+            )}
+          </Card>
+          <ThemedText type="caption" themeColor="textSecondary">
+            Typical values per 100 g from {GENERIC_SOURCE}.
+          </ThemedText>
+        </>
+      ) : null}
+
       {q.length >= 2 && online?.query !== q ? (
         <Button
           title={searching ? 'Searching…' : `Search Open Food Facts for “${q}”`}
@@ -162,6 +182,9 @@ function SearchHitRow({ hit, onPress }: { hit: FoodSearchHit; onPress: () => voi
 /** The chosen food, opened up: pick an amount, then add it. */
 function Picked({ food, meal, day, onClose }: { food: FoodItem; meal: MealSlot; day?: number; onClose: () => void }) {
   const logFood = useGym((s) => s.logFood);
+  const saveFood = useGym((s) => s.saveFood);
+  // A common food goes into My foods once it's used, so it comes up first next time.
+  const generic = food.id.startsWith('cofid-');
   const [servings, setServings] = useState<number | null>(1);
   const edit = () => router.push({ pathname: food.parts ? '/food/meal' : '/food/item', params: { id: food.id } });
   return (
@@ -174,7 +197,7 @@ function Picked({ food, meal, day, onClose }: { food: FoodItem; meal: MealSlot; 
         </ThemedText>
       ) : null}
       <View style={styles.actions}>
-        <Button title="Edit" kind="secondary" compact onPress={edit} />
+        {generic ? null : <Button title="Edit" kind="secondary" compact onPress={edit} />}
         <Button
           title={`Add to ${MEAL_LABELS[meal].toLowerCase()}`}
           compact
@@ -182,7 +205,8 @@ function Picked({ food, meal, day, onClose }: { food: FoodItem; meal: MealSlot; 
           style={styles.flex}
           onPress={() => {
             if (!servings) return;
-            logFood(food, servings, meal, day);
+            const { id: _id, ...copy } = food;
+            logFood(generic ? saveFood(copy) : food, servings, meal, day);
             router.back();
           }}
         />

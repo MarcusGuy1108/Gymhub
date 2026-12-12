@@ -13,11 +13,12 @@ Each prompt starts with the app state (the current workout and recent history), 
 - cardio_update: a live update during cardio. elapsedMinutes is time into the activity ("12:30" is 12.5). On a treadmill, "at 5k" or "pushing 6.5k" means speed 5 or 6.5 km/h, and "10% inc" means incline 10. Set finished when they say they've stopped.
 - log_cardio: cardio that's already over, described afterwards ("did 20 min on the bike at level 8"; "ran 5k in 25 minutes" is distance 5 km, minutes 25).
 - log_food: one action per food or drink they had. food is the name, spelled as in "My foods" when it's there. Add servings or grams if they said them. For foods not in My foods, also estimate calories, protein, carbs and fat for the whole amount. Set meal only if they said it.
+- log_weight: a body-weight weigh-in, with bodyWeight and weightUnit.
 - start_session to start or name a workout, finish_session when they're done for the day, undo when they say the last log was wrong.
 - reply: if they asked a question, answer in one or two sentences using the app state. Otherwise leave it empty.
 Example: "currently at 5 minutes pushing 10%inc at 5k" gives one cardio_update with activity treadmill, elapsedMinutes 5, speed 5, speedUnit km/h, incline 10.`;
 
-const TYPES = ['log_sets', 'cardio_update', 'log_cardio', 'log_food', 'start_session', 'finish_session', 'undo'] as const;
+const TYPES = ['log_sets', 'cardio_update', 'log_cardio', 'log_food', 'log_weight', 'start_session', 'finish_session', 'undo'] as const;
 
 // Flat on purpose: the on-device model is small and does best with simple shapes.
 const SCHEMA = {
@@ -57,6 +58,8 @@ const SCHEMA = {
           finished: { type: 'boolean' as const },
           title: { type: 'string' as const, description: 'Workout name, e.g. Push day' },
           food: { type: 'string' as const, description: 'Food or drink name, e.g. Chicken wrap' },
+          bodyWeight: { type: 'number' as const },
+          weightUnit: { type: 'string' as const, enum: ['kg', 'lb'] },
           servings: { type: 'number' as const },
           grams: { type: 'number' as const },
           protein: { type: 'number' as const },
@@ -93,6 +96,8 @@ const Item = z.object({
   finished: z.boolean().optional(),
   title: z.string().optional(),
   food: z.string().optional(),
+  bodyWeight: z.number().positive().optional(),
+  weightUnit: z.enum(['kg', 'lb']).optional(),
   servings: z.number().positive().optional(),
   grams: z.number().positive().optional(),
   protein: z.number().nonnegative().optional(),
@@ -143,6 +148,9 @@ export function toActions(output: unknown, defaultActivity: CardioActivity = 'tr
         else result.actions.push({ type: 'log_food', items: [item], meal: a.meal });
         break;
       }
+      case 'log_weight':
+        if (a.bodyWeight) result.actions.push({ type: 'log_weight', weight: a.bodyWeight, unit: a.weightUnit });
+        break;
       case 'start_session':
         result.actions.push({ type: 'start_session', title: a.title });
         break;

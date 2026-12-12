@@ -1,5 +1,6 @@
 import type { FoodItem, FoodLogEntry } from '../food';
 import { applyFoodAction, findFood } from '../food-log';
+import { genericFoods, searchGeneric, usualGeneric } from '../generic-foods';
 import { parseMessage } from '../parser';
 import type { Prefs } from '../types';
 
@@ -63,5 +64,36 @@ describe('parser food rule', () => {
   });
   it('leaves workout chat alone', () => {
     expect(parseMessage('bench 80kg x 8', ctx).actions[0].type).toBe('log_sets');
+  });
+});
+
+describe('generic foods', () => {
+  const generic = genericFoods();
+  it('finds the plain form of a food and counts eggs one by one', () => {
+    const r = applyFoodAction({ foods: [], foodLog: [] }, { type: 'log_food', items: [{ name: 'banana' }, { name: 'eggs', servings: 2 }, { name: 'rice', grams: 150 }] }, { now: NOON, prefs, generic });
+    const [banana, eggs, rice] = r.foodLog;
+    expect(banana.name).toBe('Bananas, flesh only');
+    expect(eggs).toMatchObject({ servings: 2, servingSize: 60 });
+    expect(eggs.name).toMatch(/^Eggs, chicken/);
+    expect(rice.name).toMatch(/^Rice/);
+    expect(rice.servings).toBe(1.5);
+    expect(r.message).toContain('typical values');
+  });
+  it('searches offline by every word typed', () => {
+    expect(searchGeneric('greek yog')[0].name).toMatch(/Greek/);
+  });
+});
+
+it('every usual generic food exists in the data', () => {
+  const generic = genericFoods();
+  for (const q of ['rice', 'oats', 'porridge', 'potato', 'milk', 'pasta', 'spaghetti', 'eggs', 'tea', 'coffee', 'baked beans', 'chicken', 'bacon', 'apple', 'tuna']) {
+    expect(usualGeneric(q, generic)).toBeDefined();
+  }
+});
+
+describe('parser weigh-ins', () => {
+  it('reads body weight', () => {
+    expect(parseMessage('weighed in at 82.4kg this morning', { prefs }).actions).toEqual([{ type: 'log_weight', weight: 82.4, unit: 'kg' }]);
+    expect(parseMessage('body weight 181 lbs', { prefs }).actions).toEqual([{ type: 'log_weight', weight: 181, unit: 'lb' }]);
   });
 });

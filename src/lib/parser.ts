@@ -397,6 +397,7 @@ function looksLikeCardio(clause: string, ctx: ParseContext): boolean {
   return false;
 }
 
+const WEIGH_RE = /^\s*(?:i\s+)?(?:weighed(?:\s+in)?|weigh(?:\s*-?\s*in)|body\s*weight(?:\s+is|\s+was)?|bw|scale says)(?:\s+(?:at|is|was|today|this morning))*\s*:?\s*(\d+(?:\.\d+)?)\s*(kg|lb)?\b/;
 const FOOD_RE = /^\s*(?:i\s+)?(?:just\s+)?(?:had|ate|eaten|eating|drank|drink|having|log(?:ged)?\s+(?:food|meal))\b\s*:?(.*)$/;
 const MEAL_RE = /\b(?:for|at|with)\s+(breakfast|brekkie|lunch|dinner|tea|supper|snacks?)\b/;
 const MEAL_WORD: Record<string, MealSlot> = { breakfast: 'breakfast', brekkie: 'breakfast', lunch: 'lunch', dinner: 'dinner', tea: 'dinner', supper: 'dinner', snack: 'snacks', snacks: 'snacks' };
@@ -424,6 +425,12 @@ export function parseMessage(text: string, ctx: ParseContext): ParseResult {
   const result: ParseResult = { actions: [], undo: false, unparsed: [] };
   if (UNDO_RE.test(norm)) {
     result.undo = true;
+    return result;
+  }
+  const weigh = norm.match(WEIGH_RE);
+  if (weigh) {
+    const unit = weigh[2] === 'lb' ? 'lb' : weigh[2] === 'kg' ? 'kg' : undefined;
+    result.actions.push({ type: 'log_weight', weight: Number(weigh[1]), ...(unit ? { unit } : {}) });
     return result;
   }
   const food = parseFood(norm);

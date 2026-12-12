@@ -2,6 +2,8 @@ import * as z from 'zod/v4';
 
 import { CARDIO_ACTIVITIES } from './exercises';
 import { LEVEL_NUTRIENTS, MEALS, type FoodItem, type FoodLogEntry } from './food';
+import type { WeighIn } from './progress';
+import type { Routine } from './routines';
 import type { CardioActivity, Session } from './types';
 
 const StrengthSet = z.object({
@@ -25,7 +27,15 @@ const Segment = z.object({
 });
 
 const Entry = z.discriminatedUnion('kind', [
-  z.object({ id: z.string(), kind: z.literal('strength'), exercise: z.string(), sets: z.array(StrengthSet), notes: z.string().optional(), startedAt: z.number() }),
+  z.object({
+    id: z.string(),
+    kind: z.literal('strength'),
+    exercise: z.string(),
+    sets: z.array(StrengthSet),
+    notes: z.string().optional(),
+    startedAt: z.number(),
+    superset: z.string().optional(),
+  }),
   z.object({
     id: z.string(),
     kind: z.literal('cardio'),
@@ -36,11 +46,17 @@ const Entry = z.discriminatedUnion('kind', [
     distanceKm: z.number().optional(),
     calories: z.number().optional(),
     avgHeartRate: z.number().optional(),
+    zoneSec: z.array(z.number()).optional(),
+    hrSec: z.number().optional(),
+    hrBeats: z.number().optional(),
+    targetZone: z.number().optional(),
     notes: z.string().optional(),
     startedAt: z.number(),
     finished: z.boolean(),
   }),
 ]);
+
+const RoutineExercise = z.object({ exercise: z.string(), sets: z.number(), repsMin: z.number(), repsMax: z.number(), superset: z.string().optional() });
 
 const SessionSchema = z.object({
   id: z.string(),
@@ -49,7 +65,11 @@ const SessionSchema = z.object({
   endedAt: z.number().nullable(),
   entries: z.array(Entry),
   notes: z.string().optional(),
+  plan: z.array(RoutineExercise).optional(),
 });
+
+const RoutineSchema = z.object({ id: z.string(), name: z.string(), exercises: z.array(RoutineExercise), usedAt: z.number().optional() });
+const WeighInSchema = z.object({ at: z.number(), kg: z.number().positive() });
 
 const Nutrients = z.object({ kcal: z.number(), protein: z.number(), carbs: z.number(), fat: z.number() });
 const Portion = z.object({
@@ -86,10 +106,12 @@ export interface BackupData {
   sessions: Session[];
   foods: FoodItem[];
   foodLog: FoodLogEntry[];
+  routines: Routine[];
+  weights: WeighIn[];
 }
 
-export function makeBackup({ sessions, foods, foodLog }: BackupData, now = new Date()): string {
-  return JSON.stringify({ app: 'GymHub', version: 2, exportedAt: now.toISOString(), sessions, foods, foodLog }, null, 2);
+export function makeBackup({ sessions, foods, foodLog, routines, weights }: BackupData, now = new Date()): string {
+  return JSON.stringify({ app: 'GymHub', version: 3, exportedAt: now.toISOString(), sessions, foods, foodLog, routines, weights }, null, 2);
 }
 
 /** Keep the items that match the schema; count the rest. */
@@ -115,9 +137,14 @@ export function parseBackup(text: string): BackupData & { skipped: number } {
   }
   const list = (data as { sessions?: unknown })?.sessions;
   if (!Array.isArray(list)) throw new Error('That file isn’t a GymHub backup (no sessions found).');
-  const backup: BackupData = { sessions: [], foods: [], foodLog: [] };
-  const d = data as { foods?: unknown; foodLog?: unknown };
-  // Backups from before food tracking have no food lists; that's fine.
-  const skipped = valid(list, SessionSchema, backup.sessions) + valid(d.foods, FoodSchema, backup.foods) + valid(d.foodLog, FoodLogSchema, backup.foodLog);
+  const backup: BackupData = { sessions: [], foods: [], foodLog: [], routines: [], weights: [] };
+  const d = data as { foods?: unknown; foodLog?: unknown; routines?: unknown; weights?: unknown };
+  // Older backups have no food, routines or weights; that's fine.
+  const skipped =
+    valid(list, SessionSchema, backup.sessions) +
+    valid(d.foods, FoodSchema, backup.foods) +
+    valid(d.foodLog, FoodLogSchema, backup.foodLog) +
+    valid(d.routines, RoutineSchema, backup.routines) +
+    valid(d.weights, WeighInSchema, backup.weights);
   return { ...backup, skipped };
 }

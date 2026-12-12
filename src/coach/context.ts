@@ -1,6 +1,7 @@
 import { CARDIO_ACTIVITIES, CARDIO_LABELS } from '@/lib/exercises';
 import { MEALS, MEAL_LABELS, describeAmount, entriesOn, shiftDay, startOfDay, type FoodItem, type FoodLogEntry } from '@/lib/food';
 import { dayTotals } from '@/lib/food-log';
+import { describeWeek, weekSummary, type WeighIn } from '@/lib/progress';
 import { planLine } from '@/lib/routines';
 import { DEFAULT_MAX_HR, describeZones, zoneRange } from '@/lib/zones';
 import { formatCardioTotals, formatDate, formatDuration, formatMinutes, formatSegment, formatSet, formatTime } from '@/lib/format';
@@ -94,7 +95,7 @@ function foodLines(foods: FoodItem[], log: FoodLogEntry[], state: WorkoutState, 
 }
 
 export function buildAppState(
-  state: WorkoutState & { foods?: FoodItem[]; foodLog?: FoodLogEntry[] },
+  state: WorkoutState & { foods?: FoodItem[]; foodLog?: FoodLogEntry[]; weights?: WeighIn[] },
   prefs: Prefs,
   now = Date.now(),
   recentCount = 6,
@@ -122,6 +123,7 @@ export function buildAppState(
   }
   lines.push(muscleLine(state.sessions, now));
   if (state.foodLog) lines.push(...foodLines(state.foods ?? [], state.foodLog, state, prefs, now, recentCount * 5));
+  lines.push(describeWeek(weekSummary({ sessions: state.sessions, foodLog: state.foodLog ?? [], weights: state.weights ?? [] }, prefs, now), prefs));
   for (const a of weeklyAlerts(state.sessions, now)) lines.push(`Note: ${a.text}`);
   const recent = state.sessions.filter((s) => s.id !== active?.id).slice(0, recentCount);
   if (recent.length) {

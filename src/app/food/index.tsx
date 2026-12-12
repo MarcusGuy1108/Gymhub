@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BodyWeightCard } from '@/components/body-weight';
 import { PortionRow } from '@/components/food-ui';
 import { useScreenBackground } from '@/components/screen-background';
 import { ThemedText } from '@/components/themed-text';
@@ -46,6 +47,8 @@ export default function FoodScreen() {
       {MEALS.map((meal) => (
         <MealSection key={meal} meal={meal} day={day} entries={entries.filter((e) => e.meal === meal)} onAdd={() => add(meal)} />
       ))}
+
+      <BodyWeightCard />
     </ScrollView>
   );
 }

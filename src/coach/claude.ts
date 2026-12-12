@@ -164,6 +164,12 @@ function buildTools(env: CoachEnv, out: TurnLog) {
       run: (i) => apply({ type: 'log_food', items: i.items, meal: i.meal }),
     }),
     betaZodTool({
+      name: 'log_body_weight',
+      description: 'Record a body-weight weigh-in ("weighed 82.4 this morning"). The app keeps a smoothed trend and uses it for calorie estimates.',
+      inputSchema: z.object({ weight: z.number(), unit: z.enum(['kg', 'lb']).optional().describe("Defaults to the user's preferred unit") }),
+      run: (i) => apply({ type: 'log_weight', weight: i.weight, unit: i.unit }),
+    }),
+    betaZodTool({
       name: 'start_session',
       description:
         'Start a workout session, or rename the one in progress (e.g. "Push day"). Not required before logging: the first log starts a session automatically.',

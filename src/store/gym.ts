@@ -5,9 +5,12 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { BackgroundStyle } from '@/lib/backgrounds';
 import { applyFoodAction } from '@/lib/food-log';
+import { genericFoods } from '@/lib/generic-foods';
 import { logTime, portionOf, startOfDay, type FoodItem, type FoodLogEntry, type MealSlot, type Portion } from '@/lib/food';
 import { uid } from '@/lib/id';
 import { PROGRAMS } from '@/lib/programs';
+import { weeklyWeightChange, weightTrend, type WeighIn } from '@/lib/progress';
+import { toKg } from '@/lib/units';
 import { supersetNext, type Routine } from '@/lib/routines';
 import { DEFAULT_MAX_HR, addHeartRate } from '@/lib/zones';
 import type { Prefs, Session, SetKind, WorkoutState } from '@/lib/types';
@@ -54,6 +57,8 @@ interface UndoStep {
   before: { id: string; session: Session | null }[];
   /** The diary before a food log, when that's what changed */
   foodLog?: FoodLogEntry[];
+  /** Body weights before a weigh-in */
+  weights?: WeighIn[];
 }
 
 interface GymState extends WorkoutState {
@@ -77,6 +82,8 @@ interface GymState extends WorkoutState {
   foods: FoodItem[];
   foodLog: FoodLogEntry[];
   routines: Routine[];
+  /** Body weight log, oldest first */
+  weights: WeighIn[];
   /** Treadmill program in progress: steps up to `applied` have been logged */
   program: { id: string; startedAt: number; offsetMin: number; applied: number } | null;
 
@@ -98,6 +105,9 @@ interface GymState extends WorkoutState {
   setTargetZone: (entryId: string, zone: number | undefined) => void;
   startProgram: (id: string, now?: number) => void;
   stopProgram: () => void;
+  /** Log a weigh-in and keep prefs.bodyWeightKg at the smoothed trend */
+  logWeight: (kg: number, at?: number) => void;
+  deleteWeight: (at: number) => void;
   /** Merge sessions from a backup or another app; returns how many were new */
   importSessions: (incoming: Session[]) => number;
   setRestSeconds: (s: number) => void;
@@ -115,6 +125,8 @@ interface GymState extends WorkoutState {
   deleteFoodEntry: (id: string) => void;
   /** Merge foods and diary entries from a backup; returns how many diary entries were new */
   importFood: (foods: FoodItem[], log: FoodLogEntry[]) => number;
+  /** Merge routines (by id) and weigh-ins (by time) from a backup */
+  importExtras: (routines: Routine[], weights: WeighIn[]) => void;
 
   addChat: (msg: Omit<ChatMessage, 'id' | 'at'> & { at?: number }) => string;
   setApiMessages: (messages: BetaMessageParam[]) => void;
@@ -178,12 +190,29 @@ export const useGym = create<GymState>()(
         foods: [],
         foodLog: [],
         routines: [],
+        weights: [],
         program: null,
 
         dispatch: (action, now = Date.now()) => {
+          if (action.type === 'log_weight') {
+            const kg = Math.round(toKg(action.weight, action.unit ?? get().prefs.weightUnit) * 10) / 10;
+            if (!(kg > 20 && kg < 400)) return { state: workout(get()), ok: false, message: `${action.weight} doesn't look like a body weight.` };
+            const s = get();
+            set({ undoStack: [...s.undoStack, { activeSessionId: s.activeSessionId, before: [], weights: s.weights }].slice(-30) });
+            get().logWeight(kg, now);
+            const change = weeklyWeightChange(get().weights, now);
+            const trend = get().prefs.bodyWeightKg;
+            const shown = `${action.weight} ${action.unit ?? s.prefs.weightUnit}`;
+            return {
+              state: workout(get()),
+              ok: true,
+              message: `Logged body weight ${shown}. Trend ${trend} kg${change != null ? `, ${change >= 0 ? '+' : ''}${change} kg over the last week` : ''}.`,
+              chip: { kind: 'weight', text: `Body weight · ${shown}` },
+            };
+          }
           if (action.type === 'log_food') {
             const s = get();
-            const r = applyFoodAction(s, action, { now, prefs: s.prefs });
+            const r = applyFoodAction(s, action, { now, prefs: s.prefs, generic: genericFoods() });
             if (r.ok) {
               const step: UndoStep = { activeSessionId: s.activeSessionId, before: [], foodLog: s.foodLog };
               set({ foodLog: r.foodLog, foods: r.foods, undoStack: [...s.undoStack, step].slice(-30) });
@@ -209,6 +238,11 @@ export const useGym = create<GymState>()(
         undo: () => {
           const step = get().undoStack.at(-1);
           if (!step) return 'Nothing to undo.';
+          if (step.weights) {
+            const latest = weightTrend(step.weights).at(-1);
+            set({ weights: step.weights, undoStack: get().undoStack.slice(0, -1), ...(latest ? { prefs: { ...get().prefs, bodyWeightKg: latest.trend } } : {}) });
+            return 'Undone: removed that weigh-in.';
+          }
           if (step.foodLog) {
             set({ foodLog: step.foodLog, undoStack: get().undoStack.slice(0, -1) });
             return 'Undone: took that food back off the diary.';
@@ -273,6 +307,15 @@ export const useGym = create<GymState>()(
           set({ program: { id, startedAt: now, offsetMin, applied: 0 } });
         },
         stopProgram: () => set({ program: null }),
+        logWeight: (kg, at = Date.now()) => {
+          const weights = [...get().weights, { at, kg }].sort((a, b) => a.at - b.at);
+          set({ weights, prefs: { ...get().prefs, bodyWeightKg: weightTrend(weights).at(-1)!.trend } });
+        },
+        deleteWeight: (at) => {
+          const weights = get().weights.filter((w) => w.at !== at);
+          const latest = weightTrend(weights).at(-1);
+          set({ weights, ...(latest ? { prefs: { ...get().prefs, bodyWeightKg: latest.trend } } : {}) });
+        },
         startRoutine: (routine) => {
           get().dispatch({ type: 'start_session', title: routine.name, plan: routine.exercises });
           set({ routines: get().routines.map((r) => (r.id === routine.id ? { ...r, usedAt: Date.now() } : r)) });
@@ -322,6 +365,13 @@ export const useGym = create<GymState>()(
           return freshLog.length;
         },
 
+        importExtras: (routines, weights) => {
+          const haveRoutine = new Set(get().routines.map((r) => r.id));
+          const haveWeight = new Set(get().weights.map((w) => w.at));
+          const merged = [...get().weights, ...weights.filter((w) => !haveWeight.has(w.at))].sort((a, b) => a.at - b.at);
+          set({ routines: [...get().routines, ...routines.filter((r) => !haveRoutine.has(r.id))], weights: merged });
+        },
+
         addChat: (msg) => {
           const id = uid();
           set({ chat: [...get().chat, { ...msg, id, at: msg.at ?? Date.now() }].slice(-300) });
@@ -343,7 +393,7 @@ export const useGym = create<GymState>()(
         setSpeakReplies: (speakReplies) => set({ speakReplies }),
         setHeartRateMonitor: (heartRateMonitor) => set({ heartRateMonitor }),
         resetAll: () =>
-          set({ sessions: [], activeSessionId: null, chat: [], apiMessages: [], undoStack: [], prefs: DEFAULT_PREFS, foods: [], foodLog: [], routines: [] }),
+          set({ sessions: [], activeSessionId: null, chat: [], apiMessages: [], undoStack: [], prefs: DEFAULT_PREFS, foods: [], foodLog: [], routines: [], weights: [], program: null }),
       };
     },
     {
@@ -364,6 +414,7 @@ export const useGym = create<GymState>()(
         foods: s.foods,
         foodLog: s.foodLog,
         routines: s.routines,
+        weights: s.weights,
         program: s.program,
         chat: s.chat,
         apiMessages: s.apiMessages,

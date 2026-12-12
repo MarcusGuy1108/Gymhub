@@ -20,11 +20,14 @@ const foodLog: FoodLogEntry[] = [{ id: 'l1', at: 3_000, meal: 'snacks', itemId: 
 
 describe('backup', () => {
   it('round-trips sessions and food', () => {
-    expect(parseBackup(makeBackup({ sessions: [session], foods, foodLog }))).toEqual({ sessions: [session], foods, foodLog, skipped: 0 });
+    const routines = [{ id: 'r1', name: 'Push A', exercises: [{ exercise: 'Bench Press', sets: 3, repsMin: 6, repsMax: 8, superset: 'A' }] }];
+    const weights = [{ at: 1_000, kg: 81.4 }];
+    const withExtras = { ...session, plan: routines[0].exercises };
+    expect(parseBackup(makeBackup({ sessions: [withExtras], foods, foodLog, routines, weights }))).toEqual({ sessions: [withExtras], foods, foodLog, routines, weights, skipped: 0 });
   });
 
   it('reads backups from before food tracking', () => {
-    expect(parseBackup(JSON.stringify({ sessions: [session] }))).toEqual({ sessions: [session], foods: [], foodLog: [], skipped: 0 });
+    expect(parseBackup(JSON.stringify({ sessions: [session] }))).toEqual({ sessions: [session], foods: [], foodLog: [], routines: [], weights: [], skipped: 0 });
   });
 
   it('skips malformed sessions and rejects non-backups', () => {
